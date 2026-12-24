@@ -1,0 +1,8 @@
+{"kind":"calendar#events","summary":"yo@example.com","timeZone":"Europe/Madrid","accessRole":"owner","nextPageToken":"ev-p2","items":[
+ {"id":"clase","iCalUID":"clase@google.com","status":"confirmed","summary":"Física","location":"Aula 3","htmlLink":"https://www.google.com/calendar/event?eid=clase",
+  "start":{"dateTime":"2026-12-23T15:30:00+01:00","timeZone":"Europe/Madrid"},"end":{"dateTime":"2026-12-23T16:30:00+01:00","timeZone":"Europe/Madrid"},
+  "organizer":{"email":"profe@example.com"},
+  "attendees":[{"email":"profe@example.com","organizer":true,"responseStatus":"accepted"},{"email":"yo@example.com","self":true,"responseStatus":"needsAction"}]},
+ {"id":"viaje","iCalUID":"viaje@google.com","status":"confirmed","summary":"Vacaciones","transparency":"transparent","start":{"date":"2026-12-24"},"end":{"date":"2026-12-26"}},
+ {"id":"borrado","status":"cancelled"}
+]}

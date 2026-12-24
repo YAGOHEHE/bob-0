@@ -1,0 +1,11 @@
+build/
+.build/
+.swiftpm/
+*.xcodeproj
+DerivedData/
+.DS_Store
+# Credenciales de Google: nunca al repositorio
+client_secret*.json
+*credentials*.json
+.env*
+Local.xcconfig

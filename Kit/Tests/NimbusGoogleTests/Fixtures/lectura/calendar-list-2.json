@@ -1,0 +1,4 @@
+{"kind":"calendar#calendarList","etag":"\"e2\"","items":[
+ {"id":"yo@example.com","summary":"yo@example.com","summaryOverride":"Personal","accessRole":"owner","primary":true,"selected":true,"backgroundColor":"#9fe1e7","timeZone":"Europe/Madrid"},
+ {"id":"abc123@import.calendar.google.com","summary":"https://www.coursera.org/api/ical/ejemplo.ics","summaryOverride":"Cursos","accessRole":"reader","selected":true}
+]}

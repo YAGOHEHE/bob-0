@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDevelopmentRegion</key><string>es</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleName</key><string>Bob-0</string>
+  <key>CFBundleDisplayName</key><string>Bob-0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+  <key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+  <key>NimbusGroup</key><string>$(NIMBUS_GROUP)</string>
+  <key>LSUIElement</key><true/>
+  <!-- Solo si se activa «Usar mi ubicación» en Ajustes. macOS pide la primera; requestWhenInUseAuthorization, la segunda. -->
+  <key>NSLocationUsageDescription</key>
+  <string>Bob-0 usa tu ubicación aproximada para mostrar el tiempo del sitio donde estás. Las coordenadas, redondeadas a 1 km más o menos, se envían a Apple para saber el nombre de la ciudad y a Open-Meteo para leer el tiempo.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Bob-0 usa tu ubicación aproximada para mostrar el tiempo del sitio donde estás. Las coordenadas, redondeadas a 1 km más o menos, se envían a Apple para saber el nombre de la ciudad y a Open-Meteo para leer el tiempo.</string>
+  <!-- Solo nimbus://panel y sus sitios (WidgetLink), para los widgets. -->
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleURLSchemes</key><array><string>nimbus</string></array>
+  </dict></array>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>

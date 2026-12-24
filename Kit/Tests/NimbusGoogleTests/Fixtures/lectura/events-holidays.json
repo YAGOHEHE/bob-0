@@ -1,0 +1,4 @@
+{"kind":"calendar#events","timeZone":"Europe/Madrid","items":[
+ {"id":"navidad","iCalUID":"navidad@google.com","status":"confirmed","summary":"Navidad","transparency":"transparent","start":{"date":"2026-12-25"},"end":{"date":"2026-12-26"}},
+ {"id":"clase","iCalUID":"clase@google.com","status":"confirmed","summary":"Física (copia)","start":{"dateTime":"2026-12-23T15:30:00+01:00"},"end":{"dateTime":"2026-12-23T16:30:00+01:00"}}
+]}

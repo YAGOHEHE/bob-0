@@ -1,0 +1,8 @@
+{"id":"t2","historyId":"2","messages":[
+ {"id":"m2","threadId":"t2","labelIds":["INBOX","CATEGORY_PROMOTIONS"],"internalDate":"1797926400000","snippet":"Ofertas",
+  "payload":{"headers":[
+   {"name":"from","value":"Boletín <no-reply@example.net>"},
+   {"name":"To","value":"lista@example.net"},
+   {"name":"Subject","value":"=?ISO-8859-1?Q?Rebajas_de_oto=F1o?="},
+   {"name":"List-Unsubscribe","value":"<mailto:baja@example.net>"}]}}
+]}

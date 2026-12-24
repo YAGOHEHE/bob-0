@@ -1,0 +1,90 @@
+name: Nimbus
+options:
+  bundleIdPrefix: local.nimbus
+  createIntermediateGroups: true
+  deploymentTarget: { macOS: "15.0" }
+packages:
+  NimbusKit: { path: Kit }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Se compila sin firmar; scripts/build.sh firma después con el certificado de desarrollo y el App Group.
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    # Lo rellena scripts/build.sh con el equipo del certificado: EQUIPO.local.nimbus
+    NIMBUS_GROUP: "local.nimbus"
+targets:
+  Nimbus:
+    type: application
+    platform: macOS
+    sources:
+      - { path: App, excludes: ["Info.plist", "*.entitlements"] }
+      # Para que --render dibuje también los widgets.
+      - { path: Widgets/Vistas }
+      # La guía va dentro de la app: es lo primero que hace falta.
+      - { path: docs/CONECTAR-GOOGLE.md, buildPhase: resources }
+    dependencies:
+      - { package: NimbusKit, product: NimbusCore }
+      - { package: NimbusKit, product: NimbusGoogle }
+      - { package: NimbusKit, product: NimbusAI }
+      - { package: NimbusKit, product: NimbusWeather }
+      - { target: NimbusWidgets, embed: true }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.nimbus.app
+        # Lo que se ve. El módulo conserva el nombre del proyecto.
+        PRODUCT_NAME: Bob-0
+        PRODUCT_MODULE_NAME: Nimbus
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+  NimbusWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - { path: Widgets/Vistas }
+      - { path: Widgets/Extension }
+      # El aspecto de la app, el personaje quieto y la letra. Nada de Metal ni de las fotos del cielo.
+      - { path: App/Window/Theme.swift }
+      - { path: App/Window/FontWeight.m }
+      - { path: App/Window/Persona/Persona.swift }
+      - { path: App/Window/Persona/PersonaCanvas.swift }
+      - { path: App/Window/Persona/PersonaFrame.swift }
+      - { path: App/Window/Persona/PersonaMotion.swift }
+      - { path: App/Window/Persona/PersonaPalette.swift }
+      - { path: App/Window/Persona/PersonaPose.swift }
+      - { path: App/Resources/Letra, buildPhase: resources }
+    dependencies:
+      - { package: NimbusKit, product: NimbusCore }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.nimbus.app.widgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"
+  # Sin app anfitriona: las pruebas compilan las fuentes y no abren nada.
+  NimbusTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - { path: App, excludes: ["Info.plist", "*.entitlements", "Shell/main.swift"] }
+      - { path: Widgets/Vistas }
+      - { path: AppTests }
+    dependencies:
+      - { package: NimbusKit, product: NimbusCore }
+      - { package: NimbusKit, product: NimbusGoogle }
+      - { package: NimbusKit, product: NimbusAI }
+      - { package: NimbusKit, product: NimbusWeather }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.nimbus.app.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  Nimbus:
+    build: { targets: { Nimbus: all, NimbusWidgets: all, NimbusTests: [test] } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [NimbusTests] }

@@ -1,0 +1,5 @@
+{"studentSubmissions":[
+ {"courseId":"101","courseWorkId":"a","id":"s1","userId":"1","state":"CREATED"},
+ {"courseId":"101","courseWorkId":"b","id":"s2","userId":"1","state":"TURNED_IN"},
+ {"courseId":"101","courseWorkId":"c","id":"s3","userId":"1","state":"RECLAIMED_BY_STUDENT"}
+],"nextPageToken":"su-p2"}

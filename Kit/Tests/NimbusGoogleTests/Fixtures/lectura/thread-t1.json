@@ -1,0 +1,9 @@
+{"id":"t1","historyId":"1","messages":[
+ {"id":"m1","threadId":"t1","labelIds":["INBOX","UNREAD","IMPORTANT"],"internalDate":"1798012800000",
+  "snippet":"¡Hola! &#39;mañana&#39; &amp; pasado &lt;ok&gt; &#x1F600; &zwnj; &zwnj;",
+  "payload":{"mimeType":"multipart/alternative","headers":[
+   {"name":"From","value":"=?UTF-8?Q?Jos=C3=A9_P=C3=A9rez=2C_tutor?= <tutor@example.com>"},
+   {"name":"To","value":"\"Apellido, Nombre\" <Yo+clase@example.com>"},
+   {"name":"Subject","value":"=?UTF-8?B?UmV1bmnD?= =?UTF-8?B?s24gbWHDsWFuYQ==?="}]}},
+ {"id":"d1","threadId":"t1","labelIds":["DRAFT"],"internalDate":"1798099200000","snippet":"borrador","payload":{"headers":[{"name":"From","value":"yo@example.com"}]}}
+]}

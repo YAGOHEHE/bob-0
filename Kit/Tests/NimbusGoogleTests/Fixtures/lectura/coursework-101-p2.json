@@ -1,0 +1,4 @@
+{"courseWork":[
+ {"courseId":"101","id":"d","title":"Sin hora","state":"PUBLISHED","dueDate":{"year":2026,"month":12,"day":28}},
+ {"courseId":"101","id":"e","title":"Devuelta","state":"PUBLISHED","dueDate":{"year":2026,"month":12,"day":20},"dueTime":{"hours":11}}
+]}

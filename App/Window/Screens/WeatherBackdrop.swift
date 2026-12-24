@@ -1,0 +1,147 @@
+import NimbusWeather
+import SwiftUI
+
+/// Todo lo que va detrás del personaje: el cielo, el filtro tras las letras, el arco y el punto del sol.
+struct WeatherBackdrop: Equatable {
+    /// Nil: no hay datos o no hay sitio; un cielo liso que no pretende ser el de aquí.
+    var scene: SkyScene?
+    var transition: Double = 1.2
+    var ink: WeatherInk
+    var filter: Filter?
+    var arcs: Arcs?
+    var sun: Sun?
+    /// La lámina de abajo: tras ella el personaje solo se ve a través del cristal.
+    var sheet: CGRect = .zero
+    var sheetRadius: CGFloat = 0
+
+    /// Un oscurecido suave y local detrás de las letras, como el filtro degradado de un fotógrafo.
+    struct Filter: Equatable {
+        var centre: CGPoint
+        var size: CGSize
+        var opacity: Double
+    }
+    struct Arcs: Equatable {
+        var day, night: [CGPoint]
+        var dayOpacity, nightOpacity: Double
+    }
+    struct Sun: Equatable {
+        var point: CGPoint
+        /// Se ve el sol o la luna de verdad: el punto sobra.
+        var isSeen: Bool
+        var hole: CGFloat
+    }
+}
+
+struct WeatherBackdropView: View {
+    var backdrop: WeatherBackdrop
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if let scene = backdrop.scene {
+                SkyView(scene: scene, transition: backdrop.transition)
+            } else {
+                // Gris azulado, sin sol ni nubes: aquí no se sabe qué cielo hay.
+                LinearGradient(colors: [Color(.sRGB, red: 0.19, green: 0.25, blue: 0.34), Color(.sRGB, red: 0.36, green: 0.43, blue: 0.52),
+                                        Color(.sRGB, red: 0.48, green: 0.54, blue: 0.61)], startPoint: .top, endPoint: .bottom)
+            }
+            if let filter = backdrop.filter, filter.opacity > 0.005 { scrim(filter) }
+            if let arcs = backdrop.arcs { lines(arcs) }
+            if let sun = backdrop.sun {
+                ZStack {
+                    Circle().fill(WeatherInk.cream.opacity(0.24)).frame(width: 30, height: 30)
+                    Circle().fill(backdrop.ink.sky).frame(width: 16, height: 16)
+                }
+                .opacity(sun.isSeen ? 0 : 1)
+                .position(sun.point)
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private func scrim(_ filter: WeatherBackdrop.Filter) -> some View {
+        Canvas { context, _ in
+            let tone = Color(.sRGB, red: 0.043, green: 0.102, blue: 0.188)
+            let stops: [(Double, Double)] = [(0, 1), (0.34, 0.92), (0.54, 0.66), (0.74, 0.32), (0.89, 0.09), (1, 0)]
+            context.translateBy(x: filter.centre.x, y: filter.centre.y)
+            context.scaleBy(x: filter.size.width / 2, y: filter.size.height / 2)
+            context.opacity = filter.opacity
+            context.fill(Path(CGRect(x: -1, y: -1, width: 2, height: 2)),
+                         with: .radialGradient(Gradient(stops: stops.map { .init(color: tone.opacity($0.1), location: $0.0) }),
+                                               center: .zero, startRadius: 0, endRadius: 1))
+        }
+    }
+
+    private func lines(_ arcs: WeatherBackdrop.Arcs) -> some View {
+        Canvas { context, _ in
+            context.drawLayer { layer in
+                let style = StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                for (points, opacity) in [(arcs.day, arcs.dayOpacity), (arcs.night, arcs.nightOpacity)] where points.count > 1 {
+                    var path = Path()
+                    path.addLines(points)
+                    layer.stroke(path, with: .color(backdrop.ink.sky.opacity(opacity)), style: style)
+                }
+                // Alrededor del sol la línea se apaga.
+                if let sun = backdrop.sun {
+                    layer.blendMode = .destinationOut
+                    let r = sun.hole
+                    layer.fill(Path(ellipseIn: CGRect(x: sun.point.x - r, y: sun.point.y - r, width: 2 * r, height: 2 * r)),
+                               with: .radialGradient(Gradient(stops: [.init(color: .black, location: 0.62), .init(color: .clear, location: 1)]),
+                                                     center: sun.point, startRadius: 0, endRadius: r))
+                }
+            }
+        }
+    }
+}
+
+/// Lo que queda del personaje fuera de la lámina, también por sus esquinas redondas: lo de detrás lo dibuja el cristal, desenfocado.
+struct OutsideSheet: Shape {
+    /// Vacío: entero.
+    var sheet: CGRect
+    var radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        // De sobra por los lados: la sombra y la respiración se salen.
+        let box = rect.insetBy(dx: -200, dy: -200)
+        guard !sheet.isEmpty else { return Path(box) }
+        // Un punto por dentro, para que no quede una rendija con el borde del cristal.
+        let s = sheet.insetBy(dx: 1, dy: 1), r = min(radius, s.height / 2)
+        var path = Path()
+        path.move(to: CGPoint(x: box.minX, y: box.minY))
+        path.addLine(to: CGPoint(x: box.maxX, y: box.minY))
+        path.addLine(to: CGPoint(x: box.maxX, y: s.minY + r))
+        path.addLine(to: CGPoint(x: s.maxX, y: s.minY + r))
+        path.addArc(center: CGPoint(x: s.maxX - r, y: s.minY + r), radius: r, startAngle: .degrees(0), endAngle: .degrees(-90), clockwise: true)
+        path.addArc(center: CGPoint(x: s.minX + r, y: s.minY + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(-180), clockwise: true)
+        path.addLine(to: CGPoint(x: box.minX, y: s.minY + r))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Una lámina de cristal. Si la cabeza queda detrás, se difumina como a través del vidrio.
+struct SkyGlass: View {
+    var ink: WeatherInk
+    var radius: CGFloat
+    /// La cabeza, en las coordenadas de la lámina.
+    var head: CGRect?
+    var behind: Color = .black
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        shape.fill(reduceTransparency ? ink.solidGlass : ink.glass)
+            .overlay {
+                if let head, !reduceTransparency {
+                    Canvas { context, _ in
+                        context.addFilter(.blur(radius: 20))
+                        context.fill(Path(ellipseIn: head.insetBy(dx: head.width * 0.03, dy: head.height * 0.02)), with: .color(behind.opacity(ink.isPale ? 0.3 : 0.64)))
+                    }
+                    .clipShape(shape)
+                }
+            }
+            .overlay { shape.strokeBorder(LinearGradient(colors: [ink.glassEdge, .clear], startPoint: .top, endPoint: .center), lineWidth: 1) }
+            .accessibilityHidden(true)
+    }
+}

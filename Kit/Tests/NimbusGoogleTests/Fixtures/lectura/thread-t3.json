@@ -1,0 +1,4 @@
+{"id":"t3","historyId":"3","messages":[
+ {"id":"m3","threadId":"t3","labelIds":["INBOX"],"internalDate":"1797840000000","snippet":"¿Vienes?","payload":{"headers":[{"name":"From","value":"amiga@example.com"},{"name":"To","value":"yo@example.com"}]}},
+ {"id":"m4","threadId":"t3","labelIds":["SENT"],"internalDate":"1797843600000","snippet":"Sí","payload":{"headers":[{"name":"From","value":"Yo <yo@example.com>"},{"name":"To","value":"amiga@example.com"}]}}
+]}

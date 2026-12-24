@@ -1,0 +1,5 @@
+{"courseWork":[
+ {"courseId":"101","id":"a","title":"Derivadas","state":"PUBLISHED","workType":"ASSIGNMENT","alternateLink":"https://classroom.google.com/c/101/a/a","dueDate":{"year":2026,"month":12,"day":23},"dueTime":{"hours":22,"minutes":59}},
+ {"courseId":"101","id":"b","title":"Límites","state":"PUBLISHED","dueDate":{"year":2026,"month":12,"day":24},"dueTime":{}},
+ {"courseId":"101","id":"c","title":"Sin fecha","state":"PUBLISHED"}
+],"nextPageToken":"cw-p2"}

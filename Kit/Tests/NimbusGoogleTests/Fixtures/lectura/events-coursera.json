@@ -1,0 +1,3 @@
+{"kind":"calendar#events","timeZone":"UTC","items":[
+ {"id":"entrega","iCalUID":"entrega@coursera","status":"confirmed","summary":"Semana 2","start":{"date":"2026-12-30"},"end":{"date":"2026-12-31"}}
+]}

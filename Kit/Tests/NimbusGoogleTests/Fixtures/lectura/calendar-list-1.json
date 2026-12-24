@@ -1,0 +1,5 @@
+{"kind":"calendar#calendarList","etag":"\"e1\"","nextPageToken":"cal-p2","items":[
+ {"id":"es.ejemplo#holiday@group.v.calendar.google.com","summary":"Festivos","accessRole":"reader","selected":true,"backgroundColor":"#16a765"},
+ {"id":"oculto@group.calendar.google.com","summary":"Sin marcar","accessRole":"reader"},
+ {"id":"escondido@group.calendar.google.com","summary":"Escondido","accessRole":"reader","selected":true,"hidden":true}
+]}

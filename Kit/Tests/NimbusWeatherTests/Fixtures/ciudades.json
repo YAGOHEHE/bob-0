@@ -1,0 +1,6 @@
+{"results":[
+{"id":1,"name":"Madrid","latitude":40.4165,"longitude":-3.70256,"elevation":665.0,"feature_code":"PPLC","country_code":"ES","timezone":"Europe/Madrid","country":"España","admin1":"Comunidad de Madrid"},
+{"id":2,"name":"Sin zona","latitude":1.0,"longitude":2.0,"country":"Ninguna"},
+{"id":3,"name":"Rota","latitude":"x","longitude":2.0,"timezone":"Europe/Madrid"},
+{"id":4,"name":"Madrid","latitude":4.73245,"longitude":-74.26419,"timezone":"America/Bogota","country":"Colombia"}
+],"generationtime_ms":0.6}

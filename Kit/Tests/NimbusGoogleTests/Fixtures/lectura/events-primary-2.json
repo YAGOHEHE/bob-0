@@ -1,0 +1,10 @@
+{"kind":"calendar#events","timeZone":"Europe/Madrid","items":[
+ {"id":"llamada","iCalUID":"llamada@google.com","status":"confirmed",
+  "start":{"dateTime":"2026-12-23T17:00:00.000Z"},"end":{"dateTime":"2026-12-23T18:00:00Z"},
+  "attendees":[{"email":"yo@example.com","self":true,"responseStatus":"declined"}]},
+ {"id":"oficina","status":"confirmed","eventType":"workingLocation","summary":"Casa","start":{"date":"2026-12-23"},"end":{"date":"2026-12-24"}},
+ {"id":"repaso","iCalUID":"repaso@google.com","status":"confirmed","summary":"Repaso","description":"Ver <a href=\"https://www.coursera.org/learn/ejemplo\">la lección</a>",
+  "start":{"dateTime":"2026-12-28T10:00:00-05:00","timeZone":"America/New_York"},"end":{"dateTime":"2026-12-28T11:00:00-05:00","timeZone":"America/New_York"}},
+ {"id":"falso","iCalUID":"falso@google.com","status":"confirmed","summary":"No es Coursera","location":"https://notcoursera.org/x y coursera.org.example.com",
+  "start":{"dateTime":"2026-12-29T10:00:00+01:00"},"end":{"dateTime":"2026-12-29T11:00:00+01:00"}}
+]}
