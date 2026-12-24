@@ -1,110 +1,124 @@
 <p align="center">
-  <img src="docs/imagenes/icono.png" width="128" height="128" alt="Icono de Bob-0">
+  <img src="docs/imagenes/icono.png" width="112" height="112" alt="Icono de Bob-0">
 </p>
 
-# Bob-0
+<h1 align="center">Bob-0</h1>
 
-Una app para Mac que junta tu calendario, tus tareas de clase y tu correo, y te dice qué te necesita hoy.
+<h3 align="center"><b>Una app para Mac que junta tu calendario, tus clases y tu correo</b></h3>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/imagenes/hoy-oscuro.webp">
-    <img src="docs/imagenes/hoy-claro.webp" width="800" alt="Pantalla Hoy: Física a las 15:30 en el aula 12, la tarea «Problemas del tema 7» con el botón Empezar, una pregunta de García que espera respuesta, el personaje y el campo para preguntar">
-  </picture>
+  Está pensada para quien estudia: te dice qué tienes hoy, qué vence y quién espera tu respuesta.<br>
+  Lee Google Calendar, Classroom y Gmail. Es gratis, de código abierto y no tiene servidor propio.
 </p>
-
-<p align="center"><em>Los datos de todas las capturas son inventados.</em></p>
-
-<p align="center"><a href="#descargar-e-instalar">Descargar para Mac</a> · macOS 15 o posterior · <a href="docs/CONECTAR-GOOGLE.md">Conectar con Google</a></p>
-
-Lee Google Calendar, Classroom y Gmail. Es gratis, no tiene servidor propio y solo escribe en tu cuenta cuando pulsas «Enviar» en una respuesta de correo. La interfaz está en español.
-
-**Antes de descargar:** para usarla con tus cuentas hacen falta unas credenciales de un proyecto de Google tuyo. Las creas tú, una vez, siguiendo [la guía](docs/CONECTAR-GOOGLE.md). Es el paso más largo. Sin eso puedes verla con datos de ejemplo.
-
-## Qué hace
-
-Vive en la barra de menús como dos puntos, que cambian de postura según cómo va el día. Al pulsarlos se abre la ventana; mientras está abierta, la app sale también en el Dock. Con el botón derecho puedes actualizar, silenciar una hora, esconder la mascota, abrir Ajustes o salir.
-
-### Hoy
-
-Lo siguiente que tienes, la tarea que toca y quién espera tu respuesta. Pulsa «Empezar» para hacer la tarea con su tiempo y «Hecho» al acabar (o botón derecho sobre la tarjeta). «Hecho» se apunta solo en Bob-0: en Classroom la entregas tú. También puedes responder el correo. La respuesta sale tras 5 segundos en los que puedes deshacer.
-
-### Semana
-
-Los siete días, con lo que vence y lo que se pisa. Si le pides que planifique la semana, propone ratos para las entregas. Los ratos reservados se quedan en Bob-0: no se crean en Google Calendar.
 
 <p align="center">
-  <img src="docs/imagenes/semana.webp" width="800" alt="Pantalla Semana: de lunes a domingo con las clases, ratos propuestos con borde discontinuo, un choque el jueves con el botón Resolver y abajo los botones Quitar y Reservar">
+  <a href="LICENSE"><img src="docs/imagenes/ficha/licencia.svg" height="28" alt="Licencia: MIT"></a>
+  <a href="#novedades"><img src="docs/imagenes/ficha/version.svg" height="28" alt="Versión: 0.1.0"></a>
+  <a href="#descargar-e-instalar"><img src="docs/imagenes/ficha/plataforma.svg" height="28" alt="Plataforma: macOS 15 o posterior"></a>
+  <a href="#información"><img src="docs/imagenes/ficha/precio.svg" height="28" alt="Precio: gratis"></a>
+  <a href="#información"><img src="docs/imagenes/ficha/idioma.svg" height="28" alt="Idioma: español"></a>
 </p>
-
-### Cursos
-
-Los cursos que haces por tu cuenta, con sus lecciones. El avance lo apuntas tú. Si el curso tiene fecha, te dice cuántas lecciones hacen falta para llegar. Si en tu calendario sale una fecha de Coursera de un curso que no tienes apuntado, te pregunta si lo añades.
 
 <p align="center">
-  <img src="docs/imagenes/cursos.webp" width="800" alt="Pantalla Cursos: Álgebra lineal en grande, con 14 de 32 lecciones y el botón «Lección 15 hecha», y otros dos cursos al lado">
+  <a href="https://github.com/YAGOHEHE/bob-0/releases/latest"><img src="docs/imagenes/ficha/descargar.svg" width="300" alt="Descargar para Mac"></a>
 </p>
 
-### Tiempo
-
-El cielo de tu ciudad, hora a hora y los próximos días. Cruza la previsión con tu calendario y avisa de cosas como «Llueve al salir». Arrastra el sol para ver otra hora.
+<p align="center">Para usar tus cuentas hacen falta <a href="docs/CONECTAR-GOOGLE.md">unas credenciales de Google que creas tú</a>.</p>
 
 <p align="center">
-  <img src="docs/imagenes/tiempo.webp" width="800" alt="Cuatro vistas de la pantalla Tiempo: 19 grados con nubes y claros, 13 grados de noche, 3 bajo cero con nieve y 9 grados con niebla, cada una con una frase y los próximos días">
+  <img src="docs/imagenes/ficha/portada.webp" width="100%" align="top" alt="Portada: «Qué te necesita hoy.» junto a la cabeza de Bob-0 y la ventana de la app, con Física a las 15:30 y la tarea «Problemas del tema 7»">
 </p>
-
-<p align="center"><em>El tiempo de esta imagen es inventado: no son datos de Open-Meteo.</em></p>
-
-### Preguntar
-
-Escribe en «Pregúntame algo», en Hoy, o pulsa el personaje (⌘K).
-
-Las preguntas que propone la propia pantalla, como «¿Qué hago ahora?», las contesta Bob-0 con reglas fijas, sin IA.
-
-Para preguntar con tus palabras o pedir un borrador de respuesta hace falta conectar una IA: **Claude** o **MiniMax**. Tú pones la clave de API y tú pagas lo que gaste, directamente a la empresa. Hay un tope al mes (5 USD si no lo cambias) y tú marcas qué datos puede ver.
-
-La IA contesta y propone: un borrador, un rato para estudiar, marcar algo como hecho o aceptar o rechazar una invitación (que respondes en Google Calendar). No envía nada por su cuenta. Lee cada propuesta antes de fiarte. Más en [docs/IA.md](docs/IA.md).
 
 <p align="center">
-  <img src="docs/imagenes/preguntar.webp" width="800" alt="Pantalla Preguntar: la IA dice «Te propongo un rato para el informe» y debajo hay tres propuestas con los botones Reservar, Revisar y Marcar, y el coste aproximado">
+  <a href="docs/FUNCIONES.md#hoy"><img src="docs/imagenes/ficha/hoy.webp" width="33.33%" align="top" alt="Hoy: «Lo de hoy, y nada más.» Bob-0 asoma sobre la tarea «Problemas del tema 7», con el botón Empezar, y «Responder a García»"></a
+  ><a href="docs/FUNCIONES.md#tiempo"><img src="docs/imagenes/ficha/tiempo.webp" width="33.33%" align="top" alt="Tiempo: «El cielo que vas a tener.» 19 grados, «Llueve al salir de Física», el recorrido del sol y Bob-0"></a
+  ><a href="docs/FUNCIONES.md#preguntar"><img src="docs/imagenes/ficha/preguntar.webp" width="33.33%" align="top" alt="Preguntar: «Pregúntale qué hacer.» Bob-0 dice «¿Empezamos con el tema 7?», con Física a las 15:30 al lado y el campo para preguntar debajo"></a>
 </p>
-
-### Avisos en la muesca y mascota
-
-Avisos breves cuando hay que salir, vence una entrega, llega un correo que te necesita, te cabe una lección o hay que volver a conectar, y uno que dice cómo ha acabado un envío. También un saludo al volver. Por defecto callan de 22:30 a 7:30. Si tienes [Atoll](https://github.com/Ebullioscopic/Atoll) abierto, salen por él (se cambia en Ajustes > Avisos). Si no, o si Atoll no puede, los dice la mascota cuando está a la vista y, si tampoco, salen en una ventana propia: en la muesca o, en un Mac sin ella, arriba en el centro ([detalles](docs/ATOLL.md)).
 
 <p align="center">
-  <img src="docs/imagenes/muesca.webp" width="432" alt="Tres avisos en la muesca: «Sal en 10 minutos», «Entrega a las 23:59» y «Buenos días, Alex»">
+  <a href="docs/FUNCIONES.md#semana"><img src="docs/imagenes/ficha/semana.webp" width="33.33%" align="top" alt="Semana: «Tu semana, día a día.» Siete columnas de lunes a domingo, Bob-0 mira la más alta y se lee «El jueves viene cargado»"></a
+  ><a href="docs/FUNCIONES.md#cursos"><img src="docs/imagenes/ficha/cursos.webp" width="33.33%" align="top" alt="Cursos: «Lección a lección.» Álgebra lineal, 14 de 32 lecciones, con Bob-0 y el botón «Lección 15 hecha»"></a
+  ><a href="docs/FUNCIONES.md#avisos-en-la-muesca-y-mascota"><img src="docs/imagenes/ficha/avisos.webp" width="33.33%" align="top" alt="Avisos: «Te avisa a tiempo.» Bob-0 con un globo que dice «Sal en 8 minutos. Historia, aula 3.»"></a>
 </p>
 
-La mascota es Bob-0 suelto por el escritorio. La arrastras donde quieras y se asoma por encima de la ventana de delante. Sale cuando has conectado una cuenta o estás viendo el ejemplo, y se esconde mientras tienes delante la ventana de Bob-0. Se apaga en Ajustes o con el botón derecho.
+<p align="center"><em>Los datos de todas las imágenes son inventados.</em></p>
 
-<p align="center">
-  <img src="docs/imagenes/mascota.webp" width="360" alt="La mascota de Bob-0 en el escritorio con un globo que dice «Sal en 8 minutos. Física, aula 12»">
-</p>
+> [!IMPORTANT]
+> Antes de descargar:
+>
+> - **Para usar tus cuentas hacen falta credenciales de un proyecto de Google tuyo.** Las creas una vez, siguiendo [la guía](docs/CONECTAR-GOOGLE.md). Es el paso más largo. Sin ellas puedes ver la app con datos de ejemplo.
+> - **macOS bloquea la app la primera vez que la abres**, porque no está notarizada: Apple no la ha comprobado. Mira [cómo abrirla](#la-primera-apertura).
+> - **La IA es opcional y se paga aparte.** Lo demás es gratis.
+> - **Los widgets no van en la descarga.**
+
+## Así es por dentro
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagenes/hoy-oscuro.webp">
+  <img src="docs/imagenes/hoy-claro.webp" width="100%" alt="Pantalla Hoy: Física a las 15:30 en el aula 12, la tarea «Problemas del tema 7» con el botón Empezar, una pregunta de García que espera respuesta, el personaje y el campo para preguntar">
+</picture>
+<br><b>Hoy.</b> Lo siguiente que tienes, la tarea que toca y quién espera tu respuesta.
+</td>
+<td width="50%" valign="top">
+<img src="docs/imagenes/semana.webp" width="100%" alt="Pantalla Semana: de lunes a domingo con las clases, ratos propuestos con borde discontinuo, un choque el jueves con el botón Resolver y abajo los botones Quitar y Reservar">
+<br><b>Semana.</b> Lo que vence y lo que se pisa en los siete días. Si se lo pides, propone ratos para las entregas.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/imagenes/cursos.webp" width="100%" alt="Pantalla Cursos: Álgebra lineal en grande, con 14 de 32 lecciones y el botón «Lección 15 hecha», y otros dos cursos al lado">
+<br><b>Cursos.</b> Los cursos que haces por tu cuenta, con las lecciones que vas apuntando.
+</td>
+<td width="50%" valign="top">
+<img src="docs/imagenes/tiempo.webp" width="100%" alt="Cuatro vistas de la pantalla Tiempo: 19 grados con nubes y claros, 13 grados de noche, 3 bajo cero con nieve y 9 grados con niebla, cada una con una frase y los próximos días">
+<br><b>Tiempo.</b> La previsión de tu ciudad. La cruza con tu calendario y avisa de cosas como «Llueve al salir».
+<br><em>El tiempo de esta imagen es inventado: no son datos de Open-Meteo.</em>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/imagenes/preguntar.webp" width="100%" alt="Pantalla Preguntar: la IA dice «Te propongo un rato para el informe» y debajo hay tres propuestas con los botones Reservar, Revisar y Marcar, y el coste aproximado">
+<br><b>Preguntar.</b> Contesta sin IA a las preguntas que te propone. Para escribir las tuyas, conectas Claude o MiniMax con tu clave.
+</td>
+<td width="50%" valign="top">
+<div align="center"><img src="docs/imagenes/muesca.webp" width="94%" alt="Tres avisos en la muesca: «Sal en 10 minutos», «Entrega a las 23:59» y «Buenos días, Alex»"></div>
+<b>Avisos.</b> Te dicen cuándo salir, qué vence y qué correo te necesita. Salen en la muesca de la pantalla o los dice la mascota.
+</td>
+</tr>
+</table>
 
 ### Doce widgets
 
-**No van en la descarga.** macOS solo deja que funcionen en una app firmada con un equipo de Apple. Si compilas Bob-0 con tu certificado gratuito «Apple Development», [los tienes](#compilar-desde-el-código).
-
-Son: Lo siguiente, Hueco libre, Tu día, Alguien te espera, Entrega, Cuenta atrás, Bob-0, Tiempo, Pregúntame, Hoy, Curso y Semana. Desde «Curso» apuntas la lección sin abrir la app. Ninguno envía nada ni pregunta a la IA.
+**No van en la descarga.** Para tenerlos hay que [compilar la app](#compilar-desde-el-código) con un certificado gratuito «Apple Development».
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/imagenes/widgets-oscuro.webp">
-    <img src="docs/imagenes/widgets-claro.webp" width="800" alt="Los doce widgets de Bob-0: próxima clase, hueco libre, el día, quién espera respuesta, entrega de hoy, 12 días para un examen, el personaje, el tiempo, preguntar, el resumen de hoy, un curso y la semana">
+    <img src="docs/imagenes/widgets-claro.webp" width="100%" alt="Los doce widgets de Bob-0: próxima clase, hueco libre, el día, quién espera respuesta, entrega de hoy, 12 días para un examen, el personaje, el tiempo, preguntar, el resumen de hoy, un curso y la semana">
   </picture>
 </p>
 
-Atajos: ⌘1 a ⌘4 cambian de pantalla, ⌘K pregunta, ⌘R actualiza y ⌘, abre Ajustes.
+En [docs/FUNCIONES.md](docs/FUNCIONES.md) está todo lo que hace cada pantalla, con sus límites.
+
+## Novedades
+
+**0.1.0**, primera versión.
+
+- Hoy, Semana, Cursos, Tiempo y Preguntar.
+- Respuestas de correo, con 5 segundos para deshacer.
+- Avisos en la muesca y mascota de escritorio.
+- IA opcional, con Claude o MiniMax.
 
 ## Descargar e instalar
 
-Necesitas **macOS 15 o posterior**. La descarga vale para Mac con chip Apple y con Intel. Solo se ha probado en macOS 15 con chip Apple. En versiones posteriores y en Intel, no.
+Necesitas **macOS 15 o posterior**. La descarga vale para Mac con chip Apple y con Intel, pero solo se ha probado en macOS 15 con chip Apple.
 
 1. Descarga `Bob-0-0.1.0.dmg` desde [la página de versiones](https://github.com/YAGOHEHE/bob-0/releases/latest).
 2. Ábrelo y arrastra Bob-0 a la carpeta Aplicaciones.
-3. Abre Bob-0.
+3. Abre Bob-0 con los pasos de [la primera apertura](#la-primera-apertura). Después está en la barra de menús: son dos puntos, y al pulsarlos se abre la ventana.
 
 ### La primera apertura
 
@@ -118,31 +132,43 @@ Si cambias de versión, puede que macOS pida la contraseña del llavero para que
 
 ## Primeros pasos
 
-1. **Ver con un ejemplo.** En la pantalla de inicio. Enseña la app con datos inventados, sin conectar nada. Para salir, pulsa «Quitar» arriba.
+1. **Ver con un ejemplo.** Es un botón de la pantalla de inicio. Enseña la app con datos inventados, sin conectar nada. Para salir, pulsa «Quitar» arriba.
 2. **Conectar Google.** Sigue [la guía](docs/CONECTAR-GOOGLE.md), que también va dentro de la app (botón «Cómo conseguirlo»). Al final eliges el archivo descargado y pulsas «Conectar Google». Si la cuenta es de un colegio, una universidad o el trabajo, quien la administra puede impedirlo.
-3. **IA, si quieres.** En Ajustes, pestaña IA.
-4. **Ciudad.** En Ajustes, pestaña Tiempo, o en la pantalla Tiempo. También puedes usar la ubicación del Mac.
-5. **Cursos.** En la pestaña Cursos, «Añadir un curso». Con cursos ya puestos, en Ajustes, pestaña Cursos.
+3. **IA, si quieres.** Se conecta en Ajustes, pestaña IA. Necesitas una clave de Claude o de MiniMax: [cómo conseguirla](docs/IA.md#conseguir-la-clave).
+4. **Ciudad.** Se elige en Ajustes, pestaña Tiempo, o en la pantalla Tiempo. También puedes usar la ubicación del Mac.
+5. **Cursos.** En la pantalla Cursos, pulsa «Añadir un curso». Si ya tienes alguno, los demás se añaden en Ajustes, pestaña Cursos.
 6. **Que se abra sola.** Bob-0 no se abre al encender el Mac hasta que marques Ajustes > General > «Abrir al iniciar sesión».
 
-## Privacidad
+## Privacidad de la app
 
-- Al conectar solo pide permisos de lectura. El de enviar correo se pide aparte, la primera vez que pulsas «Enviar».
+- Al conectar solo pide permisos de lectura. El de enviar correo se pide aparte, la primera vez que pulsas «Enviar» en una respuesta. Esa respuesta es lo único que escribe en tu cuenta.
 - No hay servidor propio, ni estadísticas, ni registros. La app habla con Google, con la IA que conectes, con Open-Meteo para el tiempo y, si usas tu ubicación, con Apple.
 - Las claves y los permisos van al llavero. Lo leído se guarda en tu Mac.
 - A la IA solo se le envía algo cuando preguntas o le pides un borrador (y «Hola» al comprobar la clave).
-- Con Atoll abierto, también recibe el texto de cada aviso.
+- Si tienes abierta [Atoll](https://github.com/Ebullioscopic/Atoll), otra app que usa la muesca, también recibe el texto de cada aviso.
 
-Todo el detalle en [docs/PRIVACIDAD.md](docs/PRIVACIDAD.md), y [cómo quitar la app del todo](docs/PRIVACIDAD.md#para-quitarla-del-todo).
+Todo el detalle está en [docs/PRIVACIDAD.md](docs/PRIVACIDAD.md). Ahí se explica también [cómo quitar la app del todo](docs/PRIVACIDAD.md#para-quitarla-del-todo).
 
 ## Qué no hace todavía
 
-- No escribe correos nuevos ni reenvía, no adjunta archivos, no responde a todos.
+- No escribe correos nuevos, no reenvía, no adjunta archivos y no responde a todos.
 - No crea ni cambia eventos y no entrega tareas.
-- Una sola cuenta de Google.
-- Coursera no tiene API para alumnos: no hay progreso automático ni entregas. Las fechas llegan si tienes su calendario en Google Calendar.
+- Solo admite una cuenta de Google.
+- Coursera no tiene API para estudiantes, así que no hay progreso automático ni entregas. Las fechas llegan si tienes su calendario en Google Calendar.
 - No se puede crear ni importar un plan de estudio desde la app.
-- Sin probar: solo se ha probado en macOS 15 con chip Apple; en versiones posteriores y en Intel, no. Tampoco la mascota con varias pantallas o con VoiceOver.
+- Sin probar: versiones de macOS posteriores a la 15, Mac con Intel, y la mascota con varias pantallas o con VoiceOver.
+
+## Información
+
+<table>
+<tr><td><b>Precio</b></td><td>Gratis. La IA es opcional y se paga aparte, a Anthropic o a MiniMax.</td></tr>
+<tr><td><b>Tamaño</b></td><td>La descarga, unos 12 MB. Instalada, unos 39 MB.</td></tr>
+<tr><td><b>Categoría</b></td><td>Productividad</td></tr>
+<tr><td><b>Compatibilidad</b></td><td>macOS 15 o posterior, chip Apple o Intel. Mira <a href="#descargar-e-instalar">dónde se ha probado</a>.</td></tr>
+<tr><td><b>Idioma</b></td><td>Español</td></tr>
+<tr><td><b>Licencia</b></td><td><a href="LICENSE">MIT</a>, para el código</td></tr>
+<tr><td><b>Código</b></td><td><a href="https://github.com/YAGOHEHE/bob-0">github.com/<wbr>YAGOHEHE/<wbr>bob-0</a></td></tr>
+</table>
 
 ## Compilar desde el código
 
@@ -156,13 +182,13 @@ scripts/install.sh      # compila, firma y la deja en Aplicaciones
 
 Para poner los widgets, abre Bob-0 una vez, haz clic derecho en el escritorio > «Editar widgets» y busca Bob-0.
 
-Para hacer el instalador sin certificado, y sin widgets, `scripts/publicar.sh`.
+Para hacer el instalador sin certificado y sin widgets, usa `scripts/publicar.sh`.
 
 Las pruebas, `--render` (dibuja las pantallas en PNG sin abrir ventanas) y `--sample` (arranca con datos de ejemplo) están en [docs/DESARROLLO.md](docs/DESARROLLO.md).
 
 ## Créditos y licencia
 
-El código tiene licencia [MIT](LICENSE). La letra y las fotos del cielo tienen la suya, y el tiempo viene de [Open-Meteo](https://open-meteo.com/). Todo en [docs/CREDITOS.md](docs/CREDITOS.md). Bob-0 es independiente de Google, Coursera, Anthropic, MiniMax y Atoll.
+El código tiene licencia [MIT](LICENSE). La letra y las fotos del cielo tienen la suya, y el tiempo viene de [Open-Meteo](https://open-meteo.com/). Todo está en [docs/CREDITOS.md](docs/CREDITOS.md). Bob-0 es independiente de Google, Coursera, Anthropic, MiniMax y Atoll.
 
 ## In English
 

@@ -33,6 +33,8 @@ scripts/publicar.sh
 
 Compila para chip Apple e Intel, firma en local, quita los widgets y deja el `.dmg` en `build/`.
 
+Al sacar una versión, cambia el número en `project.yml` (`MARKETING_VERSION`) y en el README, y rehaz su etiqueta con `python3 scripts/etiquetas.py 0.2.0` (necesita fontTools: `pip3 install fonttools`).
+
 ## Probar
 
 ```sh
