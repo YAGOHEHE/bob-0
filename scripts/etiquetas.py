@@ -121,9 +121,9 @@ def boton():
 
 FINA, GRUESA = letra(560), letra(730)
 DESTINO.mkdir(parents=True, exist_ok=True)
-etiqueta("licencia.svg", "licencia", "MIT", AMARILLO)
+etiqueta("licencia.svg", "licencia", "no comercial", AMARILLO)
 etiqueta("version.svg", "versión", sys.argv[1], AMARILLO)
-etiqueta("plataforma.svg", "plataforma", "macOS 15+", CREMA)
+etiqueta("plataforma.svg", "macOS", "15+", CREMA)
 etiqueta("precio.svg", "precio", "gratis", AMARILLO)
 etiqueta("idioma.svg", "idioma", "español", AMARILLO)
 boton()

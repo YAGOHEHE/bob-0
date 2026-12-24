@@ -90,7 +90,8 @@ CÓDIGO
 https://github.com/YAGOHEHE/bob-0
 
 LICENCIAS
-La licencia MIT cubre el código. Letra: Google Sans Flex (OFL 1.1).
+Bob-0: PolyForm Noncommercial 1.0.0. Uso libre, pero no comercial (LICENCIA.txt).
+Letra: Google Sans Flex (OFL 1.1).
 Fotos: Poly Haven (CC0). Tiempo y lugares: Open-Meteo y GeoNames (CC BY 4.0).
 TXT
 

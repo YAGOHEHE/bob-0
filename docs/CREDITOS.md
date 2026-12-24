@@ -15,4 +15,14 @@ Bob-0 es un proyecto independiente. No tiene relación con Google, Coursera, Ant
 
 ## Licencia
 
-La [licencia MIT](../LICENSE) cubre el código. No cubre la letra ni las fotos, que mantienen la suya.
+Bob-0 (el código y sus dibujos) tiene la licencia [PolyForm Noncommercial 1.0.0](../LICENSE). En resumen:
+
+- **Puedes** usarlo, cambiarlo y compartirlo gratis para fines no comerciales: uso personal, estudio, enseñanza, aficiones o investigación. También en centros educativos, organizaciones benéficas e instituciones públicas.
+- **No puedes** venderlo ni usarlo con fines comerciales. Para eso hace falta permiso.
+- **Si lo compartes**, incluye la licencia y su línea «Required Notice».
+
+Esto es un resumen: vale el texto de la licencia, en inglés. No es una licencia de código abierto, porque limita el uso comercial.
+
+La versión 0.1.0 salió con licencia MIT, y quien la tenga puede seguir usándola con esa licencia.
+
+La letra, las fotos y los datos de otros, los de la lista de arriba, mantienen la suya.

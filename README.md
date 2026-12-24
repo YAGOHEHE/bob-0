@@ -8,11 +8,11 @@
 
 <p align="center">
   Está pensada para quien estudia: te dice qué tienes hoy, qué vence y quién espera tu respuesta.<br>
-  Lee Google Calendar, Classroom y Gmail. Es gratis, de código abierto y no tiene servidor propio.
+  Lee Google Calendar, Classroom y Gmail. Es gratis, con el código a la vista y sin servidor propio.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="docs/imagenes/ficha/licencia.svg" height="28" alt="Licencia: MIT"></a>
+  <a href="LICENSE"><img src="docs/imagenes/ficha/licencia.svg" height="28" alt="Licencia: uso no comercial"></a>
   <a href="#novedades"><img src="docs/imagenes/ficha/version.svg" height="28" alt="Versión: 0.1.0"></a>
   <a href="#descargar-e-instalar"><img src="docs/imagenes/ficha/plataforma.svg" height="28" alt="Plataforma: macOS 15 o posterior"></a>
   <a href="#información"><img src="docs/imagenes/ficha/precio.svg" height="28" alt="Precio: gratis"></a>
@@ -166,7 +166,7 @@ Todo el detalle está en [docs/PRIVACIDAD.md](docs/PRIVACIDAD.md). Ahí se expli
 <tr><td><b>Categoría</b></td><td>Productividad</td></tr>
 <tr><td><b>Compatibilidad</b></td><td>macOS 15 o posterior, chip Apple o Intel. Mira <a href="#descargar-e-instalar">dónde se ha probado</a>.</td></tr>
 <tr><td><b>Idioma</b></td><td>Español</td></tr>
-<tr><td><b>Licencia</b></td><td><a href="LICENSE">MIT</a>, para el código</td></tr>
+<tr><td><b>Licencia</b></td><td><a href="LICENSE">PolyForm Noncommercial 1.0.0</a>: uso libre, pero no comercial</td></tr>
 <tr><td><b>Código</b></td><td><a href="https://github.com/YAGOHEHE/bob-0">github.com/<wbr>YAGOHEHE/<wbr>bob-0</a></td></tr>
 </table>
 
@@ -188,8 +188,10 @@ Las pruebas, `--render` (dibuja las pantallas en PNG sin abrir ventanas) y `--sa
 
 ## Créditos y licencia
 
-El código tiene licencia [MIT](LICENSE). La letra y las fotos del cielo tienen la suya, y el tiempo viene de [Open-Meteo](https://open-meteo.com/). Todo está en [docs/CREDITOS.md](docs/CREDITOS.md). Bob-0 es independiente de Google, Coursera, Anthropic, MiniMax y Atoll.
+Puedes usar Bob-0, cambiarlo y compartirlo gratis para cualquier fin que no sea comercial. Lo dice su licencia, [PolyForm Noncommercial 1.0.0](LICENSE), que está en inglés. La versión 0.1.0 salió con licencia MIT y la conserva.
+
+La letra y las fotos del cielo tienen la suya, y el tiempo viene de [Open-Meteo](https://open-meteo.com/). Todo está en [docs/CREDITOS.md](docs/CREDITOS.md). Bob-0 es independiente de Google, Coursera, Anthropic, MiniMax y Atoll.
 
 ## In English
 
-Bob-0 is a free macOS 15 menu bar app that reads Google Calendar, Classroom and Gmail and tells you what needs you today. The interface is in Spanish only. To use it with your own accounts you must create your own Google Cloud OAuth credentials ([guide, in Spanish](docs/CONECTAR-GOOGLE.md)); you can try it with sample data first. The AI features are optional and use your own Claude or MiniMax API key, which you pay for. The download is not notarized, does not include the widgets and has not been tested on a real Intel Mac. MIT license for the code.
+Bob-0 is a free macOS 15 menu bar app that reads Google Calendar, Classroom and Gmail and tells you what needs you today. The interface is in Spanish only. To use it with your own accounts you must create your own Google Cloud OAuth credentials ([guide, in Spanish](docs/CONECTAR-GOOGLE.md)); you can try it with sample data first. The AI features are optional and use your own Claude or MiniMax API key, which you pay for. The download is not notarized, does not include the widgets and has not been tested on a real Intel Mac. Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE); version 0.1.0 was released under the MIT license.
