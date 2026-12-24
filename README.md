@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="docs/imagenes/ficha/licencia.svg" height="28" alt="Licencia: uso no comercial"></a>
-  <a href="#novedades"><img src="docs/imagenes/ficha/version.svg" height="28" alt="Versión: 0.1.0"></a>
+  <a href="#novedades"><img src="docs/imagenes/ficha/version.svg" height="28" alt="Versión: 0.1.1"></a>
   <a href="#descargar-e-instalar"><img src="docs/imagenes/ficha/plataforma.svg" height="28" alt="Plataforma: macOS 15 o posterior"></a>
   <a href="#información"><img src="docs/imagenes/ficha/precio.svg" height="28" alt="Precio: gratis"></a>
   <a href="#información"><img src="docs/imagenes/ficha/idioma.svg" height="28" alt="Idioma: español"></a>
@@ -105,7 +105,9 @@ En [docs/FUNCIONES.md](docs/FUNCIONES.md) está todo lo que hace cada pantalla, 
 
 ## Novedades
 
-**0.1.0**, primera versión.
+**0.1.1**: cambia la licencia. El uso es libre, pero no comercial. La app hace lo mismo que la 0.1.0.
+
+**0.1.0**, primera versión:
 
 - Hoy, Semana, Cursos, Tiempo y Preguntar.
 - Respuestas de correo, con 5 segundos para deshacer.
@@ -116,7 +118,7 @@ En [docs/FUNCIONES.md](docs/FUNCIONES.md) está todo lo que hace cada pantalla, 
 
 Necesitas **macOS 15 o posterior**. La descarga vale para Mac con chip Apple y con Intel, pero solo se ha probado en macOS 15 con chip Apple.
 
-1. Descarga `Bob-0-0.1.0.dmg` desde [la página de versiones](https://github.com/YAGOHEHE/bob-0/releases/latest).
+1. Descarga `Bob-0-0.1.1.dmg` desde [la página de versiones](https://github.com/YAGOHEHE/bob-0/releases/latest).
 2. Ábrelo y arrastra Bob-0 a la carpeta Aplicaciones.
 3. Abre Bob-0 con los pasos de [la primera apertura](#la-primera-apertura). Después está en la barra de menús: son dos puntos, y al pulsarlos se abre la ventana.
 
@@ -188,7 +190,7 @@ Las pruebas, `--render` (dibuja las pantallas en PNG sin abrir ventanas) y `--sa
 
 ## Créditos y licencia
 
-Puedes usar Bob-0, cambiarlo y compartirlo gratis para cualquier fin que no sea comercial. Lo dice su licencia, [PolyForm Noncommercial 1.0.0](LICENSE), que está en inglés. La versión 0.1.0 salió con licencia MIT y la conserva.
+Puedes usar Bob-0, cambiarlo y compartirlo gratis para cualquier fin que no sea comercial. Lo dice su licencia, [PolyForm Noncommercial 1.0.0](LICENSE), que está en inglés. La versión 0.1.0, ya retirada, salió con licencia MIT.
 
 La letra y las fotos del cielo tienen la suya, y el tiempo viene de [Open-Meteo](https://open-meteo.com/). Todo está en [docs/CREDITOS.md](docs/CREDITOS.md). Bob-0 es independiente de Google, Coursera, Anthropic, MiniMax y Atoll.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hace las etiquetas y el botón de descarga del README, con las letras convertidas en trazos.
 
-    python3 scripts/etiquetas.py 0.1.0      (necesita fontTools)
+    python3 scripts/etiquetas.py 0.1.1      (necesita fontTools)
 """
 import math
 import re
