@@ -1,5 +1,6 @@
 import AppKit
 import NimbusCore
+import NimbusWeather
 import SwiftUI
 
 /// Los doce widgets en cada estado, a su tamaño real, y dos láminas colocadas como en el catálogo.
@@ -14,6 +15,8 @@ import SwiftUI
         var choice = WidgetChoice()
         var press: LessonPress?
         var photo = false
+        /// Una foto del cielo entera, por su nombre.
+        var sky: String?
     }
 
     static func all() -> [(name: String, view: AnyView)] {
@@ -26,7 +29,31 @@ import SwiftUI
         }
         let sheet = catalogue()
         for look in Look.allCases { out.append(("widget-lamina-\(look.rawValue)", AnyView(board(sheet, look)))) }
-        return out
+        return out + pad()
+    }
+
+    /// Los mismos estados con las composiciones del iPad, al tamaño que se ven en uno de 11 pulgadas.
+    private static func pad() -> [(name: String, view: AnyView)] {
+        (cases() + skies()).flatMap { item in
+            (item.sky == nil ? Look.allCases : [.claro]).map { look in
+                let number = WidgetKind.allCases.firstIndex(of: item.kind)! + 1, size = WidgetShape.of(item.kind).padSize, scale: CGFloat = 136 / 155
+                let view = card(item, look, .pad).scaleEffect(scale).frame(width: size.width * scale, height: size.height * scale)
+                return ("ipad-widget-\(number)-\(item.state)-\(look.rawValue)", AnyView(view.padding(10).background(wall(look))))
+            }
+        }
+    }
+
+    /// Cada clima a cada altura del sol, con la foto sin revelar que lleva la extensión del iPad: la letra se tiene que leer en todas.
+    private static func skies() -> [Case] {
+        Sky.allCases.flatMap { sky in
+            [("noche", -30.0, 1320.0), ("azul", -5, 1140), ("alba", 1, 490), ("ocaso", 1, 1080), ("dorada", 10, 1020), ("dia", 40, 780)].map { hour, altitude, minute in
+                let scene = SkyScene(sky: sky, minute: minute, sunAltitude: altitude, sun: .zero, moonPhase: 0.5), colors = SkyFallback.colors(scene).map { [$0.x, $0.y, $0.z] }
+                var deck = sample
+                deck.weather = Track([Beat(from: .distantPast, value: .sky(SkyPiece(degrees: 18, line: "Llueve durante Entrenamiento", place: "Madrid", darkInk: scene.usesDarkInk,
+                                                                                    top: colors[0], bottom: colors[1])))], until: .distantFuture)
+                return Case(kind: .weather, state: "cielo-\(sky.rawValue)-\(hour)", deck: deck, now: now, sky: WidgetSky.photo(scene))
+            }
+        }
     }
 
     private static var calendar: Calendar { RenderFixtures.calendar }
@@ -193,18 +220,22 @@ import SwiftUI
         return image.cropping(to: CGRect(x: 0, y: 0, width: side, height: min(side, image.height))).map { NSImage(cgImage: $0, size: CGSize(width: 164, height: 164)) }
     }()
 
-    private static func card(_ item: Case, _ look: Look) -> some View {
+    private static func whole(_ name: String) -> NSImage? {
+        (Bundle.main.url(forResource: name, withExtension: "webp") ?? Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: "Cielo")).flatMap(NSImage.init)
+    }
+
+    private static func card(_ item: Case, _ look: Look, _ metrics: WidgetMetrics = .mac) -> some View {
         let scheme: ColorScheme = look == .oscuro ? .dark : .light
         let state = WidgetState(item.kind, deck: item.deck, now: item.now, calendar: calendar, choice: item.choice, press: item.press)
         let style = WidgetStyle(look: state.look, scheme: scheme, mode: look == .apagado ? .vibrant : .full)
-        let layout = WidgetLayout(state, style: style)
+        let layout = WidgetLayout(state, style: style, metrics: metrics)
         let shape = RoundedRectangle(cornerRadius: 24 * layout.size.height / (WidgetShape.of(item.kind) == .large ? 364 : 170))
         return ZStack {
             if look == .apagado {
                 // El material que pone macOS en lugar del fondo.
                 shape.fill(Color(.sRGB, red: 70 / 255, green: 84 / 255, blue: 104 / 255, opacity: 0.36))
             } else {
-                WidgetBackdropView(backdrop: layout.backdrop, style: style, photo: item.photo ? photo : nil)
+                WidgetBackdropView(backdrop: layout.backdrop, style: style, photo: item.sky.flatMap(whole) ?? (item.photo ? photo : nil), metrics: metrics)
             }
             WidgetContentView(layout: layout)
         }

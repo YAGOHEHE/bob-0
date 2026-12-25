@@ -16,6 +16,26 @@ struct PersonaCanvas: View {
     }
 }
 
+extension PersonaFrame.Body {
+    /// Rectángulo de esquinas elípticas, como `border-radius` con dos radios.
+    func outline(in r: CGRect) -> Path {
+        let s = self
+        let k = 0.5522847498
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + s.xl, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - s.xr, y: r.minY))
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.minY + s.yt), control1: CGPoint(x: r.maxX - s.xr * (1 - k), y: r.minY), control2: CGPoint(x: r.maxX, y: r.minY + s.yt * (1 - k)))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - s.yb))
+        p.addCurve(to: CGPoint(x: r.maxX - s.xr, y: r.maxY), control1: CGPoint(x: r.maxX, y: r.maxY - s.yb * (1 - k)), control2: CGPoint(x: r.maxX - s.xr * (1 - k), y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + s.xl, y: r.maxY))
+        p.addCurve(to: CGPoint(x: r.minX, y: r.maxY - s.yb), control1: CGPoint(x: r.minX + s.xl * (1 - k), y: r.maxY), control2: CGPoint(x: r.minX, y: r.maxY - s.yb * (1 - k)))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + s.yt))
+        p.addCurve(to: CGPoint(x: r.minX + s.xl, y: r.minY), control1: CGPoint(x: r.minX, y: r.minY + s.yt * (1 - k)), control2: CGPoint(x: r.minX + s.xl * (1 - k), y: r.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// El lienzo sobresale un poco para que al respirar no se vea el borde de abajo.
 private let bleed: CGFloat = 12
 
@@ -32,7 +52,7 @@ private struct PersonaBodyLayer: View, Equatable {
             context.rotate(by: .degrees(shape.rotation))
             let w = shape.rect.width, h = shape.rect.height
             let box = CGRect(x: -w / 2, y: -h / 2, width: w, height: h)
-            let outline = Self.outline(box, shape)
+            let outline = shape.outline(in: box)
 
             var shadowed = context
             shadowed.addFilter(.shadow(color: palette.shadow.color, radius: 22, x: 0, y: 14, options: .shadowOnly))
@@ -57,27 +77,10 @@ private struct PersonaBodyLayer: View, Equatable {
             rim.opacity = shape.light
             rim.addFilter(.blur(radius: 2.5))
             var hole = Path(box.insetBy(dx: -40, dy: -40))
-            hole.addPath(Self.outline(box.insetBy(dx: -1, dy: -1).offsetBy(dx: 0, dy: 2), shape))
+            hole.addPath(shape.outline(in: box.insetBy(dx: -1, dy: -1).offsetBy(dx: 0, dy: 2)))
             rim.fill(hole, with: .color(palette.rim.color), style: FillStyle(eoFill: true))
         }
         .padding(-bleed)
-    }
-
-    /// Rectángulo de esquinas elípticas, como `border-radius` con dos radios.
-    static func outline(_ r: CGRect, _ s: PersonaFrame.Body) -> Path {
-        let k = 0.5522847498
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + s.xl, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX - s.xr, y: r.minY))
-        p.addCurve(to: CGPoint(x: r.maxX, y: r.minY + s.yt), control1: CGPoint(x: r.maxX - s.xr * (1 - k), y: r.minY), control2: CGPoint(x: r.maxX, y: r.minY + s.yt * (1 - k)))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - s.yb))
-        p.addCurve(to: CGPoint(x: r.maxX - s.xr, y: r.maxY), control1: CGPoint(x: r.maxX, y: r.maxY - s.yb * (1 - k)), control2: CGPoint(x: r.maxX - s.xr * (1 - k), y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX + s.xl, y: r.maxY))
-        p.addCurve(to: CGPoint(x: r.minX, y: r.maxY - s.yb), control1: CGPoint(x: r.minX + s.xl * (1 - k), y: r.maxY), control2: CGPoint(x: r.minX, y: r.maxY - s.yb * (1 - k)))
-        p.addLine(to: CGPoint(x: r.minX, y: r.minY + s.yt))
-        p.addCurve(to: CGPoint(x: r.minX + s.xl, y: r.minY), control1: CGPoint(x: r.minX, y: r.minY + s.yt * (1 - k)), control2: CGPoint(x: r.minX + s.xl * (1 - k), y: r.minY))
-        p.closeSubpath()
-        return p
     }
 
     /// CSS mezcla estos degradados en oklab: se le dan a SwiftUI con pasos intermedios ya mezclados.
@@ -161,7 +164,8 @@ private struct PersonaFaceLayer: View, Equatable {
         shadow.addFilter(.blur(radius: e * 0.075))
         shadow.fill(Path(ellipseIn: box.insetBy(dx: e * 0.05, dy: e * 0.05).offsetBy(dx: 0, dy: e * 0.1)), with: .color(palette.deep.color))
 
-        c.fill(circle, with: .linearGradient(PersonaBodyLayer.gradient([(0.08, palette.lidTop), (0.52, palette.lidMiddle), (1, palette.lidBottom)], reach: 1),
+        func lidColor(_ color: PersonaPalette.RGB) -> PersonaPalette.RGB { eye.calm > 0 && !palette.isSoft ? color.mixed(palette.body, eye.calm * 0.48) : color }
+        c.fill(circle, with: .linearGradient(PersonaBodyLayer.gradient([(0.08, lidColor(palette.lidTop)), (0.52, lidColor(palette.lidMiddle)), (1, lidColor(palette.lidBottom))], reach: 1),
                                              startPoint: .zero, endPoint: CGPoint(x: 0, y: e)))
 
         // Dos elipses recortan el ojo: el párpado, desde arriba, y la sonrisa, desde abajo.

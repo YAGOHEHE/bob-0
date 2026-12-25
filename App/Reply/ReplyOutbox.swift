@@ -1,6 +1,10 @@
-import AppKit
 import NimbusCore
 import Observation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Lo que sale por Gmail. Solo texto, y solo como respuesta dentro de un hilo que ya existe.
 struct OutgoingReply: Sendable, Equatable {
@@ -56,9 +60,15 @@ struct ReplyClock {
     @ObservationIgnored private var countdown: Task<Void, Never>?
     /// Cambia con cada cuenta: la que se ha deshecho ya no puede enviar nada.
     @ObservationIgnored private var turn = 0
+    #if os(macOS)
     /// Sin esto, App Nap frena la cuenta con la ventana tapada.
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
+    #else
+    /// Sin esto, salir de la app a mitad de un envío lo dejaría en el aire.
+    @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
+    #endif
 
+    #if os(macOS)
     init(sender: (any ReplySending)?, clock: ReplyClock = .live,
          sleepCenter: NotificationCenter = NSWorkspace.shared.notificationCenter, appCenter: NotificationCenter = .default) {
         self.sender = sender
@@ -66,6 +76,15 @@ struct ReplyClock {
         _ = sleepCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.interrupt() } }
         _ = appCenter.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.undo() } }
     }
+    #else
+    init(sender: (any ReplySending)?, clock: ReplyClock = .live, sleepCenter: NotificationCenter = .default, appCenter: NotificationCenter = .default) {
+        self.sender = sender
+        self.clock = clock
+        // En segundo plano iPadOS para la app: la cuenta se corta y queda dicho que no ha salido.
+        _ = sleepCenter.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.interrupt() } }
+        _ = appCenter.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.interrupt() } }
+    }
+    #endif
 
     private var isBusy: Bool {
         switch state {
@@ -82,7 +101,7 @@ struct ReplyClock {
         self.reply = reply
         progress = 0
         secondsLeft = Int(Self.hold)
-        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Envío pendiente")
+        beginActivity()
         countdown = Task { [weak self] in
             var last = start
             while let clock = self?.clock {
@@ -132,6 +151,14 @@ struct ReplyClock {
         set(.unsure(mailID: reply.mailID))
     }
 
+    /// El iPad: una respuesta que se quedó sin salir al cerrarse la app.
+    func recallUnsent(_ reply: OutgoingReply) {
+        guard !isBusy else { return }
+        self.reply = reply
+        progress = 0
+        set(.failed(mailID: reply.mailID, reason: "Se cerró antes de enviarla. No ha salido nada."))
+    }
+
     /// Solo si es seguro que no ha salido, y con sus 5 s para deshacer.
     func retry() {
         switch state {
@@ -154,10 +181,26 @@ struct ReplyClock {
         countdown = nil
     }
 
+    #if os(macOS)
+    private func beginActivity() {
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Envío pendiente")
+    }
+
     private func endActivity() {
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
     }
+    #else
+    private func beginActivity() {
+        background = UIApplication.shared.beginBackgroundTask(withName: "Envío pendiente") { [weak self] in MainActor.assumeIsolated { self?.endActivity() } }
+    }
+
+    private func endActivity() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+    #endif
 
     private func dispatch(_ reply: OutgoingReply) {
         countdown = nil

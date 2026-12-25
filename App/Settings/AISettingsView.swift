@@ -46,6 +46,9 @@ import SwiftUI
         readKey()
     }
 
+    /// La clave se ha guardado por otro lado.
+    func reread() { reload() }
+
     var spentUSD: Double { fixedSpent ?? store.spentUSD(now: Date(), calendar: calendar) }
 
     private func reload() {

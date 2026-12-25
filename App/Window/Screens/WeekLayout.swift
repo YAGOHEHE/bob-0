@@ -86,6 +86,11 @@ struct WeekLayout: Equatable {
 
     var size: StageSize
     var isLow: Bool
+    /// En el iPad apaisado, las medidas de su dibujo (1194×834) y a qué escala. Nil en el Mac.
+    var pad: CGFloat?
+    private var peek: CGFloat { pad.map { 38 * $0 } ?? Self.peek }
+    private var below: CGFloat { pad.map { 68 * $0 } ?? Self.below }
+    private var gap: CGFloat { pad.map { 12 * $0 } ?? Self.gap }
     var window: CGSize
     var margin: CGFloat
     var bar: CGRect
@@ -103,7 +108,7 @@ struct WeekLayout: Equatable {
     var resolve: CGRect?
     var resolveItem: WeekItem?
 
-    init(width w: CGFloat, height h: CGFloat, gap themeGap: CGFloat, days: [WeekDay], selection: WeekDays, preview: WeekPreview? = nil) {
+    init(width w: CGFloat, height h: CGFloat, gap themeGap: CGFloat, days: [WeekDay], selection: WeekDays, preview: WeekPreview? = nil, barSlot: CGRect? = nil) {
         let size = StageSize(w)
         let isLow = h <= 575
         self.size = size
@@ -123,6 +128,11 @@ struct WeekLayout: Equatable {
             m = themeGap + 4; barHeight = 76; num = min(150, 0.19 * h); num2 = min(60, 0.08 * h); header = min(112, 0.145 * h); pie = 24; junta = 16
             if isLow { num = 76; num2 = 38; header = 58; barHeight = 58 }
         }
+        if barSlot != nil && size == .large && !isLow {
+            let k = min(w / 1194, h / 834)
+            pad = k
+            m = 20; num = 156 * k; num2 = 62 * k; header = 174 * k - 54; pie = 24; junta = 14 * k
+        }
         margin = m
         junction = junta
         numberSize = num
@@ -130,11 +140,11 @@ struct WeekLayout: Equatable {
         headerHeight = header
         self.side = side
         self.buttonSide = buttonSide
-        bar = CGRect(x: m, y: h - m - barHeight, width: w - 2 * m, height: barHeight)
+        bar = barSlot ?? CGRect(x: m, y: h - m - barHeight, width: w - 2 * m, height: barHeight)
 
         guard days.count == 7 else { return }
         let top: CGFloat = size == .small ? (isLow ? 108 : 118) : 54
-        let area = CGRect(x: m, y: top, width: w - 2 * m, height: max(bar.minY - (size == .small ? 12 : 13) - top, 0))
+        let area = CGRect(x: m, y: top, width: w - 2 * m, height: max(bar.minY - (pad.map { 34 * $0 } ?? (size == .small ? 12 : 13)) - top, 0))
 
         if size == .small {
             letters = (0..<7).map { CGRect(x: m + CGFloat($0) * (area.width - 42) / 6, y: 54, width: 42, height: 42) }
@@ -168,7 +178,7 @@ struct WeekLayout: Equatable {
                 track = CGRect(x: side + 14, y: 4, width: frame.width - side - 14, height: max(frame.height - 4 - pie - 10, 0))
                 foot = CGRect(x: side + 14, y: frame.height - pie, width: frame.width - side - 14, height: pie)
             } else {
-                let spaceAbove: CGFloat = size == .large ? 20 : 13, spaceBelow: CGFloat = size == .large ? 14 : 9
+                let spaceAbove: CGFloat = pad.map { 14 * $0 } ?? (size == .large ? 20 : 13), spaceBelow: CGFloat = pad.map { 16 * $0 } ?? (size == .large ? 14 : 9)
                 headerRect = CGRect(x: 0, y: 0, width: frame.width, height: header)
                 track = CGRect(x: 0, y: header + spaceAbove, width: frame.width, height: max(frame.height - header - spaceAbove - pie - spaceBelow, 0))
                 foot = CGRect(x: 0, y: frame.height - pie, width: frame.width, height: pie)
@@ -201,9 +211,9 @@ struct WeekLayout: Equatable {
         for column in columns where !column.isFine {
             guard let asked = column.capsules.first(where: { $0.clash == .over && !$0.isCeded }), preview == nil else { continue }
             let under = column.capsules.filter { $0.clash == .over || $0.clash == .under }.map(\.rect.maxY).max() ?? asked.rect.maxY
-            let height: CGFloat = size == .medium ? 36 : 40
-            let width = TextFit.width("Resolver", font: AppFont.ctFont(size == .medium ? 15 : 16, 620)) + (size == .medium ? 34 : 40)
-            let y = min(column.frame.minY + under + 9, column.frame.minY + column.track.maxY - height)
+            let height: CGFloat = pad.map { max(44, 54 * $0) } ?? (size == .medium ? 36 : 40)
+            let width = pad.map { 135.4 * $0 } ?? TextFit.width("Resolver", font: AppFont.ctFont(size == .medium ? 15 : 16, 620)) + (size == .medium ? 34 : 40)
+            let y = min(column.frame.minY + under + (pad.map { 14 * $0 } ?? 9), column.frame.minY + column.track.maxY - height)
             resolve = CGRect(x: column.frame.minX + column.track.midX - width / 2, y: y, width: width, height: height)
             resolveItem = asked.item
             break
@@ -211,7 +221,7 @@ struct WeekLayout: Equatable {
     }
 
     /// El día tal y como quedaría con lo que se está preguntando.
-    private static func previewed(_ day: WeekDay, _ preview: WeekPreview?) -> WeekDay {
+    static func previewed(_ day: WeekDay, _ preview: WeekPreview?) -> WeekDay {
         guard let preview, let from = preview.from, let i = day.items.firstIndex(where: { $0.id == preview.itemID }) else { return day }
         var day = day
         let length = day.items[i].to - day.items[i].from
@@ -234,20 +244,21 @@ struct WeekLayout: Equatable {
         var from: Int
         var to: Int
         var isPair = false
+        /// Lo que asoma y lo que deja debajo, si son dos.
+        var extra: CGFloat = 0
         /// Los minutos que se dibujan. Más de cinco horas no se alargan: dejarían sin sitio a lo demás.
         var length: CGFloat { CGFloat(min(to - from, 300)) }
-        var extra: CGFloat { isPair ? WeekLayout.peek + WeekLayout.below : 0 }
         var isPast: Bool { items.allSatisfy(\.isPast) }
     }
 
-    private static func units(_ items: [WeekItem]) -> [Unit] {
+    private static func units(_ items: [WeekItem], extra: CGFloat) -> [Unit] {
         var timed = items.filter { !$0.isAllDay }
         var units: [Unit] = []
         // Quien pregunta y choca se junta con lo primero que pisa.
         for asked in timed where asked.kind == .asked && asked.clashes {
             guard timed.contains(where: { $0.id == asked.id }),
                   let other = timed.first(where: { $0.id != asked.id && $0.kind != .asked && overlap($0, asked) }) else { continue }
-            units.append(Unit(items: [other, asked], from: min(other.from, asked.from), to: max(other.to, asked.to), isPair: true))
+            units.append(Unit(items: [other, asked], from: min(other.from, asked.from), to: max(other.to, asked.to), isPair: true, extra: extra))
             timed.removeAll { $0.id == other.id || $0.id == asked.id }
         }
         units += timed.map { Unit(items: [$0], from: $0.from, to: $0.to) }
@@ -258,7 +269,7 @@ struct WeekLayout: Equatable {
     private static func strips(_ units: [Unit]) -> Int { isCrowded(units) ? 1 : 2 }
 
     /// Entre lo seguido, casi nada; donde hay media hora libre, se ve. Solo hace falta en los días llenos.
-    private static func gaps(_ units: [Unit]) -> [CGFloat] {
+    private static func gaps(_ units: [Unit], _ gap: CGFloat) -> [CGFloat] {
         guard units.count > 1 else { return [] }
         guard isCrowded(units) else { return Array(repeating: gap, count: units.count - 1) }
         var end = units[0].to
@@ -270,7 +281,8 @@ struct WeekLayout: Equatable {
     }
 
     private mutating func place(all days: [WeekDay], preview: WeekPreview?) {
-        let ceiling: CGFloat = switch size { case .small: 1.06; case .medium: 1.1; case .large: 1.45 }
+        let ceiling: CGFloat = switch size { case .small: 1.06; case .medium: 1.1; case .large: pad.map { 1.58 * $0 } ?? 1.45 }
+        let extra = peek + below, gap = gap
         let timed = days.flatMap(\.items).filter { !$0.isAllDay }
         let quarter = 15
         let first = min(540, (timed.map(\.from).min() ?? 540) / quarter * quarter)
@@ -292,7 +304,7 @@ struct WeekLayout: Equatable {
         var lists: [Int: [Unit]] = [:]
         for i in columns.indices {
             let items = columns[i].day.items
-            lists[i] = Self.units(items)
+            lists[i] = Self.units(items, extra: extra)
             let allDay = items.filter(\.isAllDay).count
             strips[i] = lists[i]!.isEmpty ? 0 : CGFloat(min(allDay, Self.strips(lists[i]!))) * 28
             // Sitio arriba para «Sin leer».
@@ -302,10 +314,10 @@ struct WeekLayout: Equatable {
         let trackHeight = columns.first?.track.height ?? 0
         var unit = ceiling
         for day in days {
-            let units = Self.units(day.items)
+            let units = Self.units(day.items, extra: extra)
             guard !units.isEmpty, !Self.isCrowded(units) else { continue }
             let allDay = day.items.filter(\.isAllDay).count
-            let room = trackHeight - CGFloat(min(allDay, 2)) * 28 - Self.gaps(units).reduce(0, +) - units.reduce(0) { $0 + $1.extra }
+            let room = trackHeight - CGFloat(min(allDay, 2)) * 28 - Self.gaps(units, gap).reduce(0, +) - units.reduce(0) { $0 + $1.extra }
             unit = min(unit, max(room, 0) / max(units.reduce(0) { $0 + $1.length }, 1))
         }
         self.unit = unit
@@ -350,7 +362,7 @@ struct WeekLayout: Equatable {
                 units = units.enumerated().filter { keep.contains($0.offset) }.map(\.element)
             }
 
-            let gaps = Self.gaps(units)
+            let gaps = Self.gaps(units, gap)
             let gapTotal = gaps.reduce(0, +)
             let room = height - (overflow ? Self.minHeight + 3 : 0)
             func heights(_ u: CGFloat) -> [CGFloat] { units.map { max(Self.minHeight, $0.length * u) + $0.extra } }
@@ -376,7 +388,7 @@ struct WeekLayout: Equatable {
             var tops: [CGFloat] = []
             var floor: CGFloat = 0
             for (n, entry) in units.enumerated() {
-                let ideal = (position(entry.from, room) + position(entry.to, room)) / 2 - (tall[n] - entry.extra) / 2 - (entry.isPair ? Self.peek : 0)
+                let ideal = (position(entry.from, room) + position(entry.to, room)) / 2 - (tall[n] - entry.extra) / 2 - (entry.isPair ? peek : 0)
                 let t = max(n == 0 ? 0 : floor + spacing[n - 1], min(room - tall[n], ideal))
                 tops.append(t)
                 floor = t + tall[n]
@@ -396,11 +408,15 @@ struct WeekLayout: Equatable {
                         let isAsked = item.kind == .asked
                         let offset = CGFloat(item.from - entry.from) * u
                         let h = max(Self.minHeight, CGFloat(min(item.to - item.from, 300)) * u)
-                        var rect = CGRect(x: track.minX, y: y + Self.peek + offset, width: track.width, height: h)
+                        var rect = CGRect(x: track.minX, y: y + peek + offset, width: track.width, height: h)
                         if column.isFine {
                             // En la columna estrecha no hay sitio para ladear nada: media cada una.
                             rect.size.height = (tall[n] - 3) / 2
                             rect.origin.y = y + (isAsked ? rect.height + 3 : 0)
+                        } else if let pad {
+                            // Las medidas del dibujo: la que pregunta es casi redonda.
+                            rect = isAsked ? CGRect(x: track.minX + 0.365 * track.width, y: y + offset, width: 0.642 * track.width, height: min(h, 88 * pad))
+                                : CGRect(x: track.minX, y: rect.minY, width: 0.94 * track.width, height: h)
                         } else if isAsked {
                             // Asoma un poco de su columna. En Pequeña, detrás de la columna está el borde de la ventana.
                             rect = CGRect(x: track.minX + 0.42 * track.width, y: y + offset, width: (size == .small ? 0.57 : 0.62) * track.width, height: h)

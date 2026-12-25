@@ -4,7 +4,7 @@ import QuartzCore
 import SwiftUI
 
 /// El personaje: un cuerpo y dos ojos. Hay uno solo, entre el fondo y las pantallas, y pasa de una postura a otra creciendo.
-/// Las medidas son puntos dentro de la ventana, con el origen arriba a la izquierda. (Contrato: lo rellena la rama `personaje`.)
+/// Las medidas son puntos dentro de la ventana, con el origen arriba a la izquierda.
 @MainActor @Observable final class Persona {
     enum Pose: Equatable {
         /// Una cabeza redonda en esa caja (alto = 0,94 × ancho). Un bloque le tapa la parte baja.
@@ -13,6 +13,8 @@ import SwiftUI
         case fill(eyes: CGRect?, thread: CGRect?)
         /// La cápsula oscura de Semana, con los ojos al principio.
         case pill(CGRect)
+        /// De cuerpo entero, solo en la talla vertical del iPad: media elipse arriba y recto hasta el borde de abajo.
+        case tall(TallPose)
         /// Escondido bajo el borde.
         case away
     }
@@ -27,6 +29,8 @@ import SwiftUI
     private(set) var revision = 0
     /// El reflejo del cielo sobre el cuerpo, en la pantalla del Tiempo. Nil: el de la apariencia.
     var tint: Color?
+    /// Los párpados, más apagados. Solo el curso terminado del iPad.
+    var hasSoftLids = false
 
     @ObservationIgnored private(set) var motion: PersonaMotion
     @ObservationIgnored private let clock: () -> Double

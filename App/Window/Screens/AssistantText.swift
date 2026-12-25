@@ -1,4 +1,3 @@
-import AppKit
 import CoreText
 import Foundation
 import NimbusCore

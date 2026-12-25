@@ -14,7 +14,16 @@ struct WeatherPanel: View {
     @Environment(\.isRendering) private var isRendering
     @FocusState private var focused: Int?
 
-    private static let width: CGFloat = 292
+    @Environment(\.isPad) private var isPad
+    private var width: CGFloat { isPad ? 340 : 292 }
+    /// En el iPad, nada de letra por debajo de 17 ni de botones por debajo de 44.
+    private func type(_ size: CGFloat) -> CGFloat { isPad ? max(TallStage.smallestText, size) : size }
+    private func touch(_ height: CGFloat) -> CGFloat { isPad ? max(TallStage.smallestTouch, height) : height }
+    #if os(macOS)
+    private static let device = "Mac", settings = "Abrir Ajustes del Sistema"
+    #else
+    private static let device = "iPad", settings = "Abrir Ajustes"
+    #endif
 
     private var choice: PlaceChoice { model.app.placeChoice }
     private var automatic: Bool { choice.mode == .automatic }
@@ -28,7 +37,7 @@ struct WeatherPanel: View {
         if model.isWeatherSample { return "Con el ejemplo puesto no se busca ciudad ni se usa tu ubicación." }
         if automatic && !searching {
             if choice.problem == .denied { return "No tengo permiso para ver dónde estás. Elige una ciudad o cámbialo en Ajustes." }
-            if choice.problem == .servicesOff { return "La ubicación está apagada en este Mac. Elige una ciudad o enciéndela en Ajustes." }
+            if choice.problem == .servicesOff { return "La ubicación está apagada en este \(Self.device). Elige una ciudad o enciéndela en Ajustes." }
             if let notice = choice.notice { return notice }
         }
         let weather = model.app.weather
@@ -56,7 +65,7 @@ struct WeatherPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let note {
-                Text(note).font(.app(16, 520)).lineSpacing(1).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(.app(type(16), 520)).lineSpacing(1).fixedSize(horizontal: false, vertical: true)
                     .padding(EdgeInsets(top: 6, leading: 14, bottom: 2, trailing: 12))
             }
             if model.isWeatherSample {
@@ -69,7 +78,7 @@ struct WeatherPanel: View {
         }
         .foregroundStyle(theme.paint(.paper).ink)
         .padding(10)
-        .frame(width: Self.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(BlockBackground(tone: .paper, radius: 28))
         // Con más filas de las que caben, se desplaza la lista y no el panel.
         .frame(maxHeight: maxHeight, alignment: .top)
@@ -80,7 +89,7 @@ struct WeatherPanel: View {
             guard !isRendering else { return }
             focused = startsWriting && !blocked ? 1 : 0
         }
-        .onExitCommand(perform: close)
+        .onEscape(perform: close)
         // Las flechas recorren el panel: el botón, el campo y las filas.
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
             guard let current = focused else { return .ignored }
@@ -96,7 +105,7 @@ struct WeatherPanel: View {
 
     @ViewBuilder private var location: some View {
         if blocked {
-            Button("Abrir Ajustes del Sistema") { model.openLocationSettings() }.buttonStyle(.pill(.normal, height: 44, fontSize: 16, fills: true))
+            Button(Self.settings) { model.openLocationSettings() }.buttonStyle(.pill(.normal, height: 44, fontSize: type(16), fills: true))
                 .focused($focused, equals: 0)
         } else {
             Button {
@@ -125,12 +134,12 @@ struct WeatherPanel: View {
                 .contentShape(Capsule(style: .circular))
             }
             .buttonStyle(.plain)
-            .contentShape(.focusEffect, Capsule(style: .circular))
+            .focusShape(Capsule(style: .circular))
             .focused($focused, equals: 0)
             .accessibilityAddTraits(isUsing ? .isSelected : [])
             .accessibilityHint(isUsing ? "Deja de usarla" : "")
             if searching {
-                Button("Cancelar") { model.cancelLocating() }.buttonStyle(.pill(.veil, height: 38, fontSize: 15, fills: true))
+                Button("Cancelar") { model.cancelLocating() }.buttonStyle(.pill(.veil, height: touch(38), fontSize: type(15), fills: true))
                     .environment(\.theme, plainVeil)
             }
         }
@@ -163,7 +172,7 @@ struct WeatherPanel: View {
                 .accessibilityHint("Pulsa Intro para buscar")
         }
         .padding(.horizontal, 15)
-        .frame(height: 42)
+        .frame(height: touch(42))
         .background(line, in: Capsule(style: .circular))
         .overlay { if focused == 1 { Capsule(style: .circular).strokeBorder(theme.paint(.paper).ink, lineWidth: 2.5) } }
     }
@@ -178,7 +187,7 @@ struct WeatherPanel: View {
     private func find() { search.run { try await model.app.searchCities($0) } }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.app(15, 520)).foregroundStyle(theme.paint(.paper).ink2).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.app(type(15), 520)).foregroundStyle(theme.paint(.paper).ink2).fixedSize(horizontal: false, vertical: true)
             .padding(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
     }
 
@@ -201,7 +210,7 @@ struct WeatherPanel: View {
                     Text("·").accessibilityHidden(true)
                     Link(destination: WeatherCredit.url) { Text(WeatherCredit.source).underline() }
                 }
-                .font(.app(12, 520))
+                .font(.app(type(12), 520))
                 .buttonStyle(.plain)
                 .foregroundStyle(theme.paint(.paper).ink2)
                 .padding(.leading, 12)
@@ -224,17 +233,17 @@ struct WeatherPanel: View {
                 Button(action: find) {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold))
-                        Text("Buscar «\(query)»").font(.app(16, 620)).lineLimit(1)
+                        Text("Buscar «\(query)»").font(.app(type(16), 620)).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(theme.paint(.paper).ink)
                     .padding(.leading, 15)
                     .padding(.trailing, 14)
-                    .frame(height: 38)
+                    .frame(height: touch(38))
                     .contentShape(Capsule(style: .circular))
                 }
                 .buttonStyle(RowStyle(line: line))
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .focused($focused, equals: 2 + cities.count)
             }
         }
@@ -259,20 +268,20 @@ struct WeatherPanel: View {
                     Color.clear.frame(width: 24, height: 24)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(.app(16, 520)).lineLimit(1)
-                    if !detail.isEmpty { Text(detail).font(.app(12, 520)).foregroundStyle(theme.paint(.paper).ink2).lineLimit(1) }
+                    Text(name).font(.app(type(16), 520)).lineLimit(1)
+                    if !detail.isEmpty { Text(detail).font(.app(type(12), 520)).foregroundStyle(theme.paint(.paper).ink2).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
-                if let t = temperature?.degrees { Text("\(t)°".replacingOccurrences(of: "-", with: "−")).font(.app(16, 640)).monospacedDigit() }
+                if let t = temperature?.degrees { Text("\(t)°".replacingOccurrences(of: "-", with: "−")).font(.app(type(16), 640)).monospacedDigit() }
             }
             .foregroundStyle(ink)
             .padding(.leading, 12)
             .padding(.trailing, 14)
-            .frame(height: detail.isEmpty ? 38 : 44)
+            .frame(height: detail.isEmpty ? touch(38) : isPad ? 56 : 44)
             .contentShape(Capsule(style: .circular))
         }
         .buttonStyle(RowStyle(line: line))
-        .contentShape(.focusEffect, Capsule(style: .circular))
+        .focusShape(Capsule(style: .circular))
         .focused($focused, equals: 2 + i)
         .accessibilityLabel([name, detail, temperature?.sky?.label.lowercased(), temperature.map { "\($0.degrees) \(abs($0.degrees) == 1 ? "grado" : "grados")" }]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))

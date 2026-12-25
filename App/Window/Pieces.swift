@@ -1,6 +1,30 @@
 import NimbusCore
 import SwiftUI
 
+// MARK: - Lo que solo tiene el Mac
+
+extension View {
+    /// La forma del anillo de foco. iPadOS no deja elegirla.
+    func focusShape(_ shape: some Shape) -> some View {
+        #if os(macOS)
+        contentShape(.focusEffect, shape)
+        #else
+        self
+        #endif
+    }
+
+    /// Esc. En el iPad, con teclado, lo recoge un botón que no se ve.
+    func onEscape(perform action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onExitCommand(perform: action)
+        #else
+        background {
+            Button("", action: action).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+        }
+        #endif
+    }
+}
+
 // Las piezas comunes de todas las pantallas. Medidas y tiempos, de `base.css` del prototipo.
 
 extension Animation {
@@ -226,7 +250,7 @@ struct PillButtonStyle: ButtonStyle {
                 .frame(height: style.height)
                 .background(fill, in: Capsule(style: .circular))
                 .contentShape(Capsule(style: .circular))
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .opacity(isEnabled ? 1 : 0.45)
                 .scaleEffect(reduceMotion || !isEnabled ? 1 : configuration.isPressed ? 0.98 : isHovering ? 1.035 : 1)
                 .animation(.springy, value: isHovering)
@@ -261,7 +285,7 @@ struct RoundButton: View {
                 .foregroundStyle(theme.accentInk)
                 .frame(width: size, height: size)
                 .background(theme.accent, in: Circle())
-                .contentShape(.focusEffect, Circle())
+                .focusShape(Circle())
                 .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)
@@ -399,7 +423,7 @@ struct ToastView: View {
                     Text("Deshacer").font(.app(size, 660)).underline().padding(.horizontal, 8).frame(height: height).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .fixedSize()
                 .padding(.trailing, -8)
             }

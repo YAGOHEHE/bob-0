@@ -52,7 +52,7 @@ enum CoursesRenderCases {
         add("sin-empezar", sizes) { model(sample, front: 2) }
         add("hecha", sizes) {
             var s = sample
-            s[0].doneLessons = 15
+            s[0].setDone(15, at: .distantPast)
             return model(s, front: 0, toast: Toast(text: "Lección 15 hecha.", undo: {}))
         }
         add("ninguno", sizes + low) { model([]) }

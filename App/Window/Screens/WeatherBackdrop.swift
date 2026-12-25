@@ -13,6 +13,21 @@ struct WeatherBackdrop: Equatable {
     /// La lámina de abajo: tras ella el personaje solo se ve a través del cristal.
     var sheet: CGRect = .zero
     var sheetRadius: CGFloat = 0
+    /// El alto de la sombra de nube que oscurece arriba, tras las cápsulas (talla vertical del iPad).
+    var topShade: CGFloat = 0
+    /// Cuánto se aclara la foto en Claro (talla vertical del iPad).
+    var wash: Double = 0
+    var halo: Halo?
+    /// El velo azulado de la noche y de la lluvia (talla vertical del iPad, dibujos 31 y 32).
+    var veil: Veil?
+
+    enum Veil: CaseIterable { case night, rain }
+    struct Halo: Equatable {
+        var point: CGPoint
+        var radius: CGFloat
+        /// En Claro, dorado; si no, blanco.
+        var isWarm: Bool
+    }
 
     /// Un oscurecido suave y local detrás de las letras, como el filtro degradado de un fotógrafo.
     struct Filter: Equatable {
@@ -45,6 +60,23 @@ struct WeatherBackdropView: View {
                 LinearGradient(colors: [Color(.sRGB, red: 0.19, green: 0.25, blue: 0.34), Color(.sRGB, red: 0.36, green: 0.43, blue: 0.52),
                                         Color(.sRGB, red: 0.48, green: 0.54, blue: 0.61)], startPoint: .top, endPoint: .bottom)
             }
+            if backdrop.wash > 0 {
+                // La foto aclarada en modo trama, como en `33`.
+                LinearGradient(colors: [Color(.sRGB, red: 0.576, green: 0.714, blue: 0.925), Color(.sRGB, red: 0.64, green: 0.76, blue: 0.945)],
+                               startPoint: .top, endPoint: .bottom)
+                    .blendMode(.screen)
+                    .opacity(backdrop.wash)
+            }
+            veils
+            if let halo = backdrop.halo { haloView(halo) }
+            if backdrop.topShade > 0 {
+                LinearGradient(stops: [.init(color: Color(.sRGB, red: 0.56, green: 0.61, blue: 0.70), location: 0),
+                                       .init(color: Color(.sRGB, red: 0.66, green: 0.70, blue: 0.78), location: 0.22),
+                                       .init(color: Color(.sRGB, red: 0.87, green: 0.89, blue: 0.93, opacity: 0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: backdrop.topShade)
+                    .blendMode(.multiply)
+            }
             if let filter = backdrop.filter, filter.opacity > 0.005 { scrim(filter) }
             if let arcs = backdrop.arcs { lines(arcs) }
             if let sun = backdrop.sun {
@@ -56,8 +88,43 @@ struct WeatherBackdropView: View {
                 .position(sun.point)
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: backdrop.veil)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var veils: some View {
+        if let veil = backdrop.veil {
+            LinearGradient(stops: Self.stops(veil), startPoint: .top, endPoint: .bottom)
+                .id(veil)
+                .transition(.opacity)
+        }
+    }
+
+    private static func stops(_ veil: WeatherBackdrop.Veil) -> [Gradient.Stop] {
+        // Sacados de las fotos: lo que le falta al cielo de la app para quedar como el dibujado.
+        func stop(_ r: Double, _ g: Double, _ b: Double, _ at: Double) -> Gradient.Stop {
+            .init(color: Color(.sRGB, red: r / 255, green: g / 255, blue: b / 255, opacity: 0.4), location: at)
+        }
+        return switch veil {
+        case .night: [stop(33, 46, 86, 0), stop(55, 68, 115, 0.1), stop(101, 116, 161, 0.47), stop(149, 160, 200, 0.7), stop(149, 160, 200, 1)]
+        case .rain: [stop(70, 90, 110, 0), stop(110, 126, 140, 0.1), stop(104, 122, 137, 0.35), stop(62, 90, 112, 0.6), stop(80, 108, 130, 1)]
+        }
+    }
+
+    /// El sol grande del dibujo: un disco y su luz.
+    private func haloView(_ halo: WeatherBackdrop.Halo) -> some View {
+        func stop(_ r: Double, _ g: Double, _ b: Double, _ a: Double, _ at: Double) -> Gradient.Stop {
+            .init(color: Color(.sRGB, red: r, green: g, blue: b, opacity: a), location: at)
+        }
+        let stops = halo.isWarm
+            ? [stop(1, 1, 1, 1, 0), stop(1, 0.99, 0.95, 1, 0.125), stop(1, 0.91, 0.65, 1, 0.145), stop(1, 0.92, 0.69, 0.72, 0.2),
+               stop(1, 0.94, 0.78, 0.36, 0.36), stop(1, 0.96, 0.86, 0.12, 0.6), stop(1, 0.98, 0.92, 0, 1)]
+            : [stop(1, 1, 1, 1, 0), stop(1, 1, 1, 1, 0.13), stop(1, 1, 1, 0.6, 0.18), stop(1, 1, 1, 0.22, 0.32), stop(1, 1, 1, 0.07, 0.56), stop(1, 1, 1, 0, 1)]
+        return Circle()
+            .fill(RadialGradient(stops: stops, center: .center, startRadius: 0, endRadius: halo.radius))
+            .frame(width: 2 * halo.radius, height: 2 * halo.radius)
+            .position(halo.point)
     }
 
     private func scrim(_ filter: WeatherBackdrop.Filter) -> some View {

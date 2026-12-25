@@ -192,6 +192,19 @@ private func city(_ name: String, _ latitude: Double) -> WeatherPlace {
         #expect(!hand.isMoving)
     }
 
+    /// Al entrar, el sol viene de camino a ahora; en cuanto se arrastra, ya no.
+    @Test func draggingEndsTheArrival() {
+        let day = today(), hand = WeatherHand()
+        hand.arrive(day)
+        #expect(hand.isArriving && hand.isMoving)
+        hand.drag(to: 840, day)
+        #expect(!hand.isArriving && hand.isMoving)
+        hand.arrive(day)
+        hand.go(to: 900, day)
+        #expect(!hand.isArriving)
+        hand.reset()
+    }
+
     /// Con movimiento, cada pulsación contaba desde medio camino y cuatro flechas no llegaban a la hora.
     @Test func quickKeysCountFromWhereTheSunIsGoing() async throws {
         let day = today(), hand = WeatherHand()

@@ -42,6 +42,8 @@ struct SkyGlyph: View {
     var cloud: Color
     var sun: Color
     var water: Color
+    /// En el iPad en vertical, la nube y los cuatro rayos de sus fotos: con ocho, el de detrás asomaba por un lado.
+    var isTall = false
 
     var body: some View {
         Canvas { context, canvas in
@@ -62,6 +64,24 @@ struct SkyGlyph: View {
         return p.union(Path(CGRect(x: 9.2, y: 12 + y, width: 14, height: 9.5)))
     }
 
+    /// `M9.5 21.5a5.75 5.75 0 0 1-.9-11.43A8 8 0 0 1 24 9.3a6.15 6.15 0 0 1-.5 12.2Z`
+    private static func drawnCloud(_ y: CGFloat) -> Path {
+        var p = Path()
+        let stops = [CGPoint(x: 9.5, y: 21.5 + y), CGPoint(x: 8.6, y: 10.07 + y), CGPoint(x: 24, y: 9.3 + y), CGPoint(x: 23.5, y: 21.5 + y)]
+        p.move(to: stops[0])
+        for (i, r) in [5.75, 8, 6.15].enumerated() {
+            let a = stops[i], b = stops[i + 1]
+            let half = CGPoint(x: (a.x - b.x) / 2, y: (a.y - b.y) / 2), d = hypot(half.x, half.y)
+            let h = max(0, r * r - d * d).squareRoot() / d
+            let c = CGPoint(x: (a.x + b.x) / 2 + h * half.y, y: (a.y + b.y) / 2 - h * half.x)
+            p.addArc(center: c, radius: r, startAngle: .radians(atan2(a.y - c.y, a.x - c.x)), endAngle: .radians(atan2(b.y - c.y, b.x - c.x)), clockwise: false)
+        }
+        p.closeSubpath()
+        return p
+    }
+
+    private func shape(_ y: CGFloat) -> Path { isTall ? Self.drawnCloud(y) : Self.cloudPath(y) }
+
     private func line(_ context: inout GraphicsContext, _ color: Color, _ points: [(CGFloat, CGFloat, CGFloat, CGFloat)]) {
         var p = Path()
         for (x0, y0, x1, y1) in points {
@@ -71,9 +91,9 @@ struct SkyGlyph: View {
         context.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
     }
 
-    private func drawSun(_ context: inout GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+    private func drawSun(_ context: inout GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ r: CGFloat, rays: [Int] = Array(0..<8)) {
         context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(sun))
-        line(&context, sun, (0..<8).map { i in
+        line(&context, sun, rays.map { i in
             let t = CGFloat(i) / 8 * 2 * .pi
             return (x + cos(t) * (r + 4.2), y + sin(t) * (r + 4.2), x + cos(t) * (r + 6), y + sin(t) * (r + 6))
         })
@@ -82,20 +102,20 @@ struct SkyGlyph: View {
     private func draw(_ context: inout GraphicsContext) {
         switch sky {
         case .clear: drawSun(&context, 16, 16, 6.6)
-        case .cloudy: context.fill(Self.cloudPath(2), with: .color(cloud))
+        case .cloudy: context.fill(shape(2), with: .color(cloud))
         case .partlyCloudy:
             context.drawLayer { layer in
-                drawSun(&layer, 21, 10, 5.6)
+                drawSun(&layer, 21, 10, 5.6, rays: isTall ? [0, 5, 6, 7] : Array(0..<8))
                 layer.blendMode = .destinationOut
-                layer.fill(Self.cloudPath(6), with: .color(.black))
-                layer.stroke(Self.cloudPath(6), with: .color(.black), lineWidth: 4)
+                layer.fill(shape(6), with: .color(.black))
+                layer.stroke(shape(6), with: .color(.black), lineWidth: 4)
             }
-            context.fill(Self.cloudPath(6), with: .color(cloud))
+            context.fill(shape(6), with: .color(cloud))
         case .rain:
-            context.fill(Self.cloudPath(-2.5), with: .color(cloud))
+            context.fill(shape(-2.5), with: .color(cloud))
             line(&context, water, [(10.5, 24, 8.9, 28.2), (17, 24, 15.4, 28.2), (23.5, 24, 21.9, 28.2)])
         case .storm:
-            context.fill(Self.cloudPath(-2.5), with: .color(cloud))
+            context.fill(shape(-2.5), with: .color(cloud))
             var bolt = Path()
             bolt.addLines([CGPoint(x: 17.3, y: 21.5), CGPoint(x: 12.7, y: 26.8), CGPoint(x: 15.8, y: 26.8), CGPoint(x: 14.5, y: 31.2),
                            CGPoint(x: 19.6, y: 25.3), CGPoint(x: 16.3, y: 25.3)])
@@ -103,10 +123,10 @@ struct SkyGlyph: View {
             context.fill(bolt, with: .color(sun))
             context.stroke(bolt, with: .color(sun), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
         case .fog:
-            context.fill(Self.cloudPath(-4.5), with: .color(cloud))
+            context.fill(shape(-4.5), with: .color(cloud))
             line(&context, cloud, [(6, 22.5, 26, 22.5), (9.5, 28, 22.5, 28)])
         case .snow:
-            context.fill(Self.cloudPath(-2.5), with: .color(cloud))
+            context.fill(shape(-2.5), with: .color(cloud))
             for (x, y) in [(9.5, 25.0), (16, 28.4), (22.5, 25)] {
                 context.fill(Path(ellipseIn: CGRect(x: x - 1.7, y: y - 1.7, width: 3.4, height: 3.4)), with: .color(water))
             }

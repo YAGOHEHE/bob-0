@@ -260,7 +260,7 @@ import Testing
                                                                  StudyStep(title: "Podar", sessions: 1)])
         func made(_ done: Int) -> WidgetDeck {
             var course = plan
-            course.doneLessons = done
+            course.setDone(done, at: .distantPast)
             var settings = AppSettings()
             settings.courses = [course]
             return deck(snap(), h("13:00"), settings: settings)

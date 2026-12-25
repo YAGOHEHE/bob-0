@@ -4,7 +4,12 @@ import WidgetKit
 
 enum PressMemory {
     static func last(course: UUID?) -> LessonPress? {
+        #if os(iOS)
+        // Solo mira las preferencias: sin pedir la carpeta, que aquí va al llavero y se pide por cada entrada.
+        LessonPresses(folder: URL(fileURLWithPath: NSTemporaryDirectory()), defaults: .standard).last(course: course)
+        #else
         WidgetDeckReader.folder().flatMap { LessonPresses(folder: $0, defaults: .standard).last(course: course) }
+        #endif
     }
 }
 
@@ -22,8 +27,14 @@ struct LessonIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        guard let folder = WidgetDeckReader.folder(), let id = UUID(uuidString: course),
-              try LessonPresses(folder: folder, defaults: .standard).press(course: id, undo: undo) else { return .result() }
+        guard let folder = WidgetDeckReader.folder(), let id = UUID(uuidString: course) else { return .result() }
+        let presses = LessonPresses(folder: folder, defaults: .standard)
+        #if os(iOS)
+        // A la app le llega por el llavero. Primero ahí: otro widget que se recargue ahora borra de la carpeta lo que no esté en él.
+        guard let shelf = KeychainShelf.shared().map(WidgetShelf.init), try presses.press(course: id, undo: undo, send: shelf.send) else { return .result() }
+        #else
+        guard try presses.press(course: id, undo: undo) else { return .result() }
+        #endif
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(WidgetInbox.notification as CFString), nil, nil, true)
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetKind.course.rawValue)
         return .result()

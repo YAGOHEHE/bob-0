@@ -25,7 +25,8 @@ struct TodayLayout: Equatable {
     /// Donde se dice que no queda nada.
     var main: CGRect
 
-    init(width w: CGFloat, height h: CGFloat, gap: CGFloat, hasTask: Bool, hasWaiting: Bool, isRunning: Bool, hasTwoLines: Bool) {
+    /// `hasAsk`: con la píldora de preguntar. En el iPad la lleva la barra de abajo y lo demás baja a su sitio.
+    init(width w: CGFloat, height h: CGFloat, gap: CGFloat, hasTask: Bool, hasWaiting: Bool, isRunning: Bool, hasTwoLines: Bool, hasAsk: Bool = true) {
         let size = StageSize(w)
         let isLow = h <= (size == .large ? 690 : 575)
         let running = isRunning && hasTask
@@ -61,6 +62,8 @@ struct TodayLayout: Equatable {
             clock = running ? (isLow ? 80 : 120) : isLow ? min(0.16 * w, 0.24 * h) : min(0.18 * w, 0.285 * h)
         }
         head = -0.27
+        // Sin píldora, ni su alto ni su junta.
+        if !hasAsk { pill = -m }
 
         let inner = w - 2 * padding
         let bottom = h - padding
@@ -102,7 +105,7 @@ struct TodayLayout: Equatable {
             task = hasTask ? mainRect : nil
             waiting = hasWaiting ? (row ?? mainRect) : nil
             isWaitingBig = hasWaiting && !hasTask
-            ask = askRect
+            ask = hasAsk ? askRect : nil
             return
         }
 
@@ -117,7 +120,7 @@ struct TodayLayout: Equatable {
         task = hasTask ? mainRect : nil
         waiting = hasWaiting ? (hasTask ? row : mainRect) : nil
         isWaitingBig = hasWaiting && !hasTask
-        ask = askRect
+        ask = hasAsk ? askRect : nil
 
         // Sin nadie a la derecha, la cabeza baja hasta la píldora.
         var floor = hour.maxY
@@ -152,6 +155,8 @@ struct TodayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.showsAdjuster) private var showsAdjuster
+    @Environment(\.isPad) private var isPad
+    @Environment(\.sharedToday) private var sharedToday
 
     private var board: TodayBoard { model.today }
     private var adjusting: Bool { showsAdjuster || isShowingAdjuster }
@@ -160,9 +165,15 @@ struct TodayView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let layout = TodayLayout(width: proxy.size.width, height: proxy.size.height, gap: theme.gap, hasTask: board.task != nil,
-                                     hasWaiting: board.waiting != nil, isRunning: board.task?.isRunning == true, hasTwoLines: (board.next?.lines.count ?? 0) > 1)
-            content(layout)
+            // El iPad apaisado y la pantalla partida estrecha tienen su propio dibujo, en `Tall/PadWideToday` y `Tall/PadNarrowToday`.
+            if isPad, let sharedToday, PadWideToday.fits(proxy.size) {
+                PadWideToday(model: model, state: sharedToday)
+            } else if isPad, let sharedToday, PadNarrowTodayLayout.fits(proxy.size) {
+                PadNarrowToday(model: model, state: sharedToday)
+            } else {
+                content(TodayLayout(width: proxy.size.width, height: proxy.size.height, gap: theme.gap, hasTask: board.task != nil, hasWaiting: board.waiting != nil,
+                                    isRunning: board.task?.isRunning == true, hasTwoLines: (board.next?.lines.count ?? 0) > 1, hasAsk: !isPad))
+            }
         }
         .task(id: isQuiet) {
             // Si se acaba de terminar lo último, antes sonríe.
@@ -206,7 +217,7 @@ struct TodayView: View {
         return ZStack(alignment: .topLeading) {
             Button { model.ask() } label: { Color.clear.contentShape(Ellipse()).modifier(WatchedFocus()) }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Ellipse())
+                .focusShape(Ellipse())
                 .accessibilityLabel("Hablar con \(model.app.settings.spokenCharacterName)")
                 .personaSlot(.peek)
                 // VoiceOver lee antes lo siguiente y lo que toca.
@@ -619,7 +630,7 @@ private struct TodayTaskCard: View {
             .contentShape(RoundedRectangle(cornerRadius: theme.radius, style: .circular))
             .contextMenu {
                 if let url = card.url { Button("Abrir") { openURL(url) } }
-                if !card.isRunning { Button("Hecho") { keepingFocus { model.finishTask(card.id) } } }
+                if !card.isRunning { Button("Hecho") { afterMenu { keepingFocus { model.finishTask(card.id) } } } }
             }
     }
 
@@ -745,7 +756,7 @@ private struct TodayTaskCard: View {
                     .modifier(WatchedFocus())
             }
             .buttonStyle(.plain)
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 16, style: .circular))
+            .focusShape(RoundedRectangle(cornerRadius: 16, style: .circular))
             .accessibilityLabel("Quedan \(Self.duration(minutes))")
             .accessibilityHint("Cambia tu cálculo")
             .padding(.leading, left)
@@ -899,8 +910,8 @@ private struct TodayWaitingCard: View {
             .contentShape(RoundedRectangle(cornerRadius: theme.radius, style: .circular))
             .onHover { isHovering = $0 }
             .contextMenu {
-                if card.canDismiss { Button("Ya está") { model.dismiss(card) } }
-                if let mailID { Button("Luego") { model.snooze(mailID) } }
+                if card.canDismiss { Button("Ya está") { afterMenu { model.dismiss(card) } } }
+                if let mailID { Button("Luego") { afterMenu { model.snooze(mailID) } } }
             }
     }
 
@@ -1024,7 +1035,7 @@ private struct TodayWaitingCard: View {
                 .frame(width: 32, height: 22)
                 .background(theme.soft, in: Capsule(style: .circular))
                 .contentShape(Capsule(style: .circular))
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

@@ -48,7 +48,10 @@ enum WeatherMood {
 
 struct WeatherView: View {
     var model: WindowModel
-    @State private var hand = WeatherHand()
+    @State private var ownHand = WeatherHand()
+    /// En el iPad la comparte con la talla vertical: girar no pierde la hora arrastrada.
+    @Environment(\.sharedWeatherHand) private var sharedHand
+    private var hand: WeatherHand { sharedHand ?? ownHand }
     @State private var grab: CGFloat?
     /// El anillo del sol solo sale si se ha llegado con el teclado: no al abrir la ventana ni al arrastrarlo.
     @State private var usesKeyboard = false
@@ -88,7 +91,12 @@ struct WeatherView: View {
         // Al irse, y no al desaparecer: 210 ms después el personaje ya es de la otra pantalla.
         .onChange(of: phase) { _, phase in if phase == .leaving { leave() } }
         .onChange(of: reduceMotion || isRendering, initial: true) { _, still in hand.isInstant = still }
-        .onDisappear { hand.stop(); model.citySearch.cancel() }
+        .onDisappear {
+            // En el iPad, girarlo cambia de talla: el sol y la búsqueda siguen en la otra.
+            guard sharedHand == nil || model.screen != .weather else { return }
+            hand.stop()
+            model.citySearch.cancel()
+        }
     }
 
     private var isPanelShown: Bool { showsPanel || preview.showsPanel }
@@ -97,11 +105,19 @@ struct WeatherView: View {
     private func enter() {
         model.rememberWeather()
         hand.isInstant = reduceMotion || isRendering
-        if case .ready(let ready) = model.weatherBoard { hand.arrive(ready.today) }
+        // Con una hora ya arrastrada (se ha girado el iPad), se queda.
+        if case .ready(let ready) = model.weatherBoard, sharedHand?.chosen == nil, sharedHand?.isHere != true { hand.arrive(ready.today) }
+        sharedHand?.isHere = true
+        // Y el panel que estuviera abierto, también.
+        if let writing = sharedHand?.panelWriting { openPanel(writing: writing) }
     }
 
     private func leave() {
         hand.stop()
+        // Al cambiar de pantalla, el sol vuelve al reloj.
+        sharedHand?.reset()
+        sharedHand?.isHere = false
+        sharedHand?.panelWriting = nil
         model.citySearch.cancel()
         showsPanel = false
         model.escape = nil
@@ -325,7 +341,7 @@ struct WeatherView: View {
                         .contentShape(Capsule(style: .circular))
                 }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .accessibilityLabel("Volver a ahora")
             }
         }
@@ -361,7 +377,7 @@ struct WeatherView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .contentShape(.focusEffect, Circle())
+        .focusShape(Circle())
         // Detrás de la cabeza, el clic es para ella.
         .allowsHitTesting(!mark.isCovered)
         .accessibilityLabel([mark.title, isReserved ? "reservado" : "", "\(start / 60 == 1 ? "a la" : "a las") \(WeatherToday.clock(start))", mark.detail].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -452,10 +468,17 @@ struct WeatherView: View {
             .focusEffectDisabled()
             .focused($focused, equals: .sun)
             .onHover { isOverSun = $0 }
+            #if os(macOS)
             .pointerStyle(grab == nil ? .grabIdle : .grabActive)
+            #endif
             .onChange(of: focused) { _, new in
+                #if os(macOS)
                 let isKey = NSApp.currentEvent?.type == .keyDown
                 usesKeyboard = isKey && new == .sun
+                #else
+                // Con el dedo no hay evento que mirar: el anillo sale con la primera flecha (`onKeyPress`).
+                if new != .sun { usesKeyboard = false }
+                #endif
             }
             // Lo que mira la cabeza cuando nadie mueve el ratón.
             .personaSlot(.rest)
@@ -497,7 +520,7 @@ struct WeatherView: View {
     private func head(_ layout: WeatherLayout) -> some View {
         Button { model.ask() } label: { Color.clear.contentShape(Ellipse()) }
             .buttonStyle(.plain)
-            .contentShape(.focusEffect, Ellipse())
+            .focusShape(Ellipse())
             .accessibilityLabel("Hablar con \(agentName)")
             .accessibilitySortPriority(1)
             .personaSlot(.peek)
@@ -640,7 +663,7 @@ struct WeatherView: View {
                     .contentShape(Capsule(style: .circular))
                 }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .focused($focused, equals: .place)
                 .accessibilityLabel("\(searching ? "Buscando tu ubicación" : name + (automatic ? ", tu ubicación" : "")). Cambiar de ciudad")
                 .accessibilitySortPriority(9)
@@ -655,6 +678,7 @@ struct WeatherView: View {
     private func openPanel(writing: Bool = true) {
         startsWriting = writing
         showsPanel = true
+        sharedHand?.panelWriting = writing
         // Esc cierra el panel esté donde esté el foco, y la siguiente ya sale de la pantalla.
         model.escape = { closePanel(); return true }
     }
@@ -663,13 +687,15 @@ struct WeatherView: View {
         // Cerrarlo a propósito lo deja en blanco; salir de la pantalla, no.
         model.citySearch.clear()
         showsPanel = false
+        sharedHand?.panelWriting = nil
         model.escape = nil
         focused = .place
     }
 
     // MARK: Sin sitio, leyendo o sin datos
 
-    private func message(_ board: WeatherBoard) -> (String, String?, WeatherPlace?, Bool) {
+    /// Lo que se dice sin datos. Lo usa también la talla vertical del iPad.
+    static func message(_ board: WeatherBoard) -> (String, String?, WeatherPlace?, Bool) {
         switch board {
         case .noPlace: ("¿De dónde quieres el tiempo?", "Aún no has elegido sitio. Elige una ciudad o usa tu ubicación.", nil, false)
         case .loading(let p): ("Leyendo el tiempo de \(p.name).", nil, p, false)
@@ -682,7 +708,7 @@ struct WeatherView: View {
         let layout = WeatherLayout(width: size.width, height: size.height, gap: theme.gap, themeRadius: theme.radius, shift: shift,
                                    sunrise: 420, sunset: 1140, first: 420, last: 1380)
         let ink = WeatherInk(isDark: false, isLightLook: scheme != .dark)
-        let (title, detail, place, retry) = message(board)
+        let (title, detail, place, retry) = Self.message(board)
         let large = layout.size == .large, small = layout.size == .small
         let pad: CGFloat = small ? 20 : large ? 36 : 26, top: CGFloat = small ? 18 : large ? 28 : 22
         let fit = TextFit.fit(title, size: small ? 28 : large ? 48 : 34, min: 22, lines: 2, extraLines: 3, weight: theme.titleWeight,

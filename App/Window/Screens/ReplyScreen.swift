@@ -1,6 +1,10 @@
-import AppKit
 import NimbusCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Responder: las salidas, el papel, la cuenta de 5 s y cómo ha acabado.
 @MainActor enum ReplyScreen {
@@ -20,7 +24,8 @@ import SwiftUI
         case .holding:
             var scene = countdown(to: to, isElsewhere: detour != nil)
             scene.phrase = "Se lo envío en \(max(a.previewSeconds ?? model.outbox.secondsLeft, 1))\u{a0}s."
-            scene.detail = [detour, "Aunque cierres la ventana, saldrá."].compactMap { $0 }.joined(separator: " ")
+            // En el iPad, salir de la app para la cuenta.
+            scene.detail = [detour, model.app.environment.marksUnsentReplies ? "Si sales de la app, no saldrá." : "Aunque cierres la ventana, saldrá."].compactMap { $0 }.joined(separator: " ")
             scene.buttons = [.init(title: "Deshacer") { model.undoSend() }]
             return scene
         case .sending:
@@ -60,8 +65,12 @@ import SwiftUI
             if let written = a.orphan(mailID) {
                 scene.detail = "Lo que has escrito no se ha enviado."
                 scene.buttons.append(.init(title: "Copiar lo escrito") {
+                    #if os(macOS)
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(written, forType: .string)
+                    #else
+                    UIPasteboard.general.string = written
+                    #endif
                     model.say("Copiado.")
                 })
             }
@@ -121,7 +130,7 @@ import SwiftUI
 
         scene.buttons = [.init(title: failure != nil ? "Reintentar" : isArmed ? "Sí, enviar" : "Enviar",
                                label: failure == nil ? "Enviar a \(draft.to)" : "Reintentar el envío a \(draft.to)",
-                               isPrimary: true, isDisabled: empty || busy || a.isDrafting, isDefault: true, action: { a.send(draft) }, key: "send"),
+                               isPrimary: true, isDisabled: empty || busy || a.isDrafting, isDefault: true, action: { send(a, draft) }, key: "send"),
                          .init(title: "Luego") { a.flush(); model.snooze(draft.mailID) }]
         if draft.said != nil, !draft.options.isEmpty || !notice.isEmpty {
             scene.links.append(.init(title: "Su correo", isExpanded: a.showsTheirMail) { a.showsTheirMail.toggle() })
@@ -146,6 +155,14 @@ import SwiftUI
             scene.stones = [person(draft.to, tone: .pink, isElsewhere: draft.detour != nil)]
         }
         return scene
+    }
+
+    private static func send(_ a: AssistantModel, _ draft: ReplyDraft) {
+        #if !os(macOS)
+        // Con una palabra a medias (chino, japonés, coreano) se confirma y no se envía: saldría sin ella.
+        if InputMethod.isComposing { return InputMethod.confirm() }
+        #endif
+        a.send(draft)
     }
 
     private static func sent(_ a: AssistantModel, to: String) -> AssistantScene {

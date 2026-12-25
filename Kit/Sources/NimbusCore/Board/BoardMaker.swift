@@ -17,6 +17,8 @@ public struct BoardMaker: BoardMaking {
         var board = TodayBoard(next: next(f), task: task(f))
         let waiting = waitingCards(f)
         board.waiting = waiting.first
+        board.allWaiting = waiting
+        addTall(&board, f)
         board.moreWaiting = max(0, waiting.count - 1)
         if board.task == nil && board.waiting == nil {
             board.empty = f.unreadSentence ?? f.nothingLeft
@@ -52,7 +54,8 @@ public struct BoardMaker: BoardMaking {
         let note = BoardText.clean(f.i.weatherNotes[event.id] ?? "", empty: "")
         if !note.isEmpty { lines.append(SpanishText.sentence(note)) }
         return NextCard(id: event.id, clock: SpanishText.clock(isNow ? event.end : event.start, f.cal), title: BoardText.clean(event.title),
-                        lines: lines, url: event.url, isNow: isNow)
+                        lines: lines, url: event.url, isNow: isNow, tone: f.tone(title: event.title), start: event.start, end: event.end,
+                        countdown: SpanishText.capitalized(when), place: place, note: note.isEmpty ? "" : SpanishText.sentence(note))
     }
 
     // MARK: Lo que toca

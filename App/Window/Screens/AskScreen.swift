@@ -206,7 +206,7 @@ import SwiftUI
     }
 
     private static func reading(_ a: AssistantModel) -> AssistantScene {
-        AssistantScene(key: "reading", kind: .ai, phrase: "Un momento.", detail: "Estoy mirando tu clave en el llavero. Si macOS pide permiso, contéstale.",
+        AssistantScene(key: "reading", kind: .ai, phrase: "Un momento.", detail: keychain,
                        links: [.init(title: "Ahora no") { a.skipAI() }], isThinking: true)
     }
 
@@ -249,8 +249,16 @@ import SwiftUI
                                       .init(title: "Ajustes de IA") { a.window.app.onOpenSettings(.ai) }])
     }
 
+    #if os(macOS)
+    private static let keychain = "Estoy mirando tu clave en el llavero. Si macOS pide permiso, contéstale."
+    private static let erased = "Se borra de este Mac."
+    #else
+    private static let keychain = "Estoy mirando tu clave en el llavero."
+    private static let erased = "Se borra de este iPad."
+    #endif
+
     private static func removeKey(_ a: AssistantModel) -> AssistantScene {
-        AssistantScene(key: "remove", kind: .ai, phrase: "¿Quito la clave de \(a.providerName)?", detail: "Se borra de este Mac. En su web sigue activa.",
+        AssistantScene(key: "remove", kind: .ai, phrase: "¿Quito la clave de \(a.providerName)?", detail: "\(erased) En su web sigue activa.",
                        buttons: [.init(title: "Quitar", isPrimary: true) { a.removeKey() }, .init(title: "Dejarla") { a.step = .myAI }])
     }
 }

@@ -19,12 +19,37 @@ public struct KeychainError: Error, Equatable, LocalizedError {
 /// El llavero del sistema, con contraseñas genéricas.
 public struct SystemKeychain: KeychainStoring {
     private let service: String
-    public init(service: String = "local.nimbus.app.google") { self.service = service }
+    /// El grupo del llavero. En el iPad se dice siempre: sin decirlo, lo guardado puede caer en el que leen los widgets.
+    private let group: String?
+    /// En el iPad: legible tras el primer desbloqueo, para leer en segundo plano, y sin salir de este aparato.
+    private let accessible: String?
 
-    private func query(_ account: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
+    public init(service: String = "local.nimbus.app.google") {
+        #if os(iOS)
+        // Sin la clave en Info.plist no se escribe a ciegas: el nombre que no es de nadie hace fallar al llavero.
+        let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String
+        self.init(service: service, group: group ?? "sin-grupo", accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        #else
+        self.init(service: service, group: nil, accessible: nil)
+        #endif
+    }
+
+    init(service: String, group: String?, accessible: String?) {
+        self.service = service; self.group = group; self.accessible = accessible
+    }
+
+    func query(_ account: String) -> [String: Any] {
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: account]
+        if let group { query[kSecAttrAccessGroup as String] = group }
+        return query
+    }
+
+    func values(_ data: Data) -> [String: Any] {
+        var values: [String: Any] = [kSecValueData as String: data]
+        if let accessible { values[kSecAttrAccessible as String] = accessible }
+        return values
     }
 
     public func read(_ account: String) throws -> Data? {
@@ -39,7 +64,7 @@ public struct SystemKeychain: KeychainStoring {
     }
 
     public func write(_ data: Data, account: String) throws {
-        let value = [kSecValueData as String: data]
+        let value = values(data)
         var status = SecItemUpdate(query(account) as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound {
             status = SecItemAdd(query(account).merging(value) { $1 } as CFDictionary, nil)

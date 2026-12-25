@@ -55,8 +55,19 @@ public struct TodayBoard: Sendable, Hashable {
     public var moreWaiting: Int
     /// Cuando no hay ni tarea ni nadie esperando: «No queda nada pendiente.», o que no se ha podido leer algo.
     public var empty: String?
-    public init(next: NextCard? = nil, task: TaskCard? = nil, waiting: WaitingCard? = nil, moreWaiting: Int = 0, empty: String? = nil) {
+    // Lo de aquí abajo solo lo enseña la talla vertical del iPad.
+    /// Lo que queda hoy después de `next`. Nil si no hay nada más.
+    public var later: LaterCard?
+    /// Todos los que esperan, en su orden. El primero es `waiting`.
+    public var allWaiting: [WaitingCard]
+    /// Los choques de hoy que aún no han pasado.
+    public var clashes: [TodayClash]
+    /// Lo primero de mañana con hora.
+    public var tomorrow: TomorrowCard?
+    public init(next: NextCard? = nil, task: TaskCard? = nil, waiting: WaitingCard? = nil, moreWaiting: Int = 0, empty: String? = nil,
+                later: LaterCard? = nil, allWaiting: [WaitingCard]? = nil, clashes: [TodayClash] = [], tomorrow: TomorrowCard? = nil) {
         self.next = next; self.task = task; self.waiting = waiting; self.moreWaiting = moreWaiting; self.empty = empty
+        self.later = later; self.allWaiting = allWaiting ?? waiting.map { [$0] } ?? []; self.clashes = clashes; self.tomorrow = tomorrow
     }
 }
 
@@ -71,9 +82,27 @@ public struct NextCard: Sendable, Hashable {
     public var url: URL?
     /// Ya ha empezado: la hora grande es la de acabar.
     public var isNow: Bool
-    public init(id: String, clock: String, title: String, lines: [String], url: URL? = nil, isNow: Bool = false) {
+    /// El color de su clase.
+    public var tone: Tone
+    /// Cuándo empieza y acaba.
+    public var start: Date?
+    public var end: Date?
+    /// «En 20 min», «Acaba en 40 min», «Mañana», «El viernes».
+    public var countdown: String
+    /// El sitio a secas, y lo que dice el tiempo. Vacíos si no hay.
+    public var place: String
+    public var note: String
+    /// «Choca con Álgebra lineal.».
+    public var clashLine: String?
+    public init(id: String, clock: String, title: String, lines: [String], url: URL? = nil, isNow: Bool = false, tone: Tone = .cream,
+                start: Date? = nil, end: Date? = nil, countdown: String = "", place: String = "", note: String = "", clashLine: String? = nil) {
         self.id = id; self.clock = clock; self.title = title; self.lines = lines; self.url = url; self.isNow = isNow
+        self.tone = tone; self.start = start; self.end = end; self.countdown = countdown; self.place = place; self.note = note; self.clashLine = clashLine
     }
+    /// Los renglones de la talla vertical: el choque manda sobre el tiempo.
+    public var tallLines: [String] { clashLine.map { Array(lines.prefix(1)) + [$0] } ?? lines }
+    /// Los de «te toca ya», donde la cuenta atrás va aparte y en grande.
+    public var dueLines: [String] { [place, clashLine ?? note].filter { !$0.isEmpty } }
 }
 
 /// Lo que toca hacer: una entrega o una lección.
@@ -134,8 +163,14 @@ public struct WeekBoard: Sendable, Hashable {
     public var isProposing: Bool
     /// Los colores de lo que se planificaría, para las cuentas del botón.
     public var planTones: [Tone]
-    public init(days: [WeekDay], line: String? = nil, canPlan: Bool = false, hasReservations: Bool = false, isProposing: Bool = false, planTones: [Tone] = []) {
+    /// `line` donde solo caben unas 45 letras.
+    public var shortLine: String?
+    /// Solo en domingo: el lunes, con lo primero que tiene. Nil si no hay nada.
+    public var nextMonday: WeekDay?
+    public init(days: [WeekDay], line: String? = nil, canPlan: Bool = false, hasReservations: Bool = false, isProposing: Bool = false, planTones: [Tone] = [],
+                shortLine: String? = nil, nextMonday: WeekDay? = nil) {
         self.days = days; self.line = line; self.canPlan = canPlan; self.hasReservations = hasReservations; self.isProposing = isProposing; self.planTones = planTones
+        self.shortLine = shortLine ?? line; self.nextMonday = nextMonday
     }
 }
 

@@ -198,7 +198,7 @@ struct StartView: View {
                 .padding(.horizontal, 10)
                 .frame(height: 32)
                 .contentShape(Capsule(style: .circular))
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)

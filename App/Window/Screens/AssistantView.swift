@@ -1,6 +1,11 @@
 import NimbusAI
 import NimbusCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 // El asistente: la cabeza llena la ventana y habla. Las medidas, en `AssistantLayout`; qué se dice, en cada pantalla.
 
@@ -28,14 +33,20 @@ struct AssistantView: View {
         }
     }
 
+    @Environment(\.isPad) private var isPad
+    /// La talla vertical del iPad, y lo que baja la pantalla.
+    @Environment(\.tallScale) private var tallScale
+    @Environment(\.stageShift) private var shift
+
     private var isGreeting: Bool { if case .greeting = model.assistant { true } else { false } }
     private var mailID: String? { if case .reply(let id, _) = model.assistant { id } else { nil } }
 
     var body: some View {
         let scene = scene
         GeometryReader { proxy in
-            let layout = AssistantLayout(window: proxy.size, gap: theme.gap, kind: scene.kind, hasPie: !scene.links.isEmpty && !(scene.isPaper && proxy.size.width >= 680))
-            stage(scene, layout)
+            let layout = AssistantLayout(window: proxy.size, gap: theme.gap, kind: scene.kind, hasPie: !scene.links.isEmpty && !(scene.isPaper && proxy.size.width >= 680),
+                                         isPad: isPad, isAsk: scene.key == "ask", tallShift: tallScale == nil ? nil : shift, tallScale: tallScale)
+            stage(layout.isPadAsk || layout.isTight ? Self.overKeyboard(scene, isTall: layout.isPadTall) : scene, layout)
         }
         .onChange(of: model.assistant, initial: true) { _, mode in
             guard phase != .leaving else { return }
@@ -56,6 +67,30 @@ struct AssistantView: View {
         .onChange(of: scene.key, initial: true) { _, _ in moveFocus(scene) }
         .onChange(of: scene.spoken, initial: true) { _, _ in announce(scene) }
         .task(id: isGreeting) { await greet() }
+    }
+
+    /// Con el teclado del iPad apaisado no caben ni la piedra del plan ni los enlaces de debajo del campo; en las demás, ni la línea entre los ojos.
+    private static func overKeyboard(_ scene: AssistantScene, isTall: Bool) -> AssistantScene {
+        var scene = scene
+        guard scene.key == "ask" else {
+            scene.thread = nil
+            // 22 y 20 de letra en piedras de 166 y 140 (dibujo 24).
+            if scene.isPaper {
+                for i in scene.stones.indices where scene.stones[i].top != nil {
+                    if case .shoulder(_, let scale, _, _) = scene.stones[i].place { scene.stones[i].textScale = scale < 1 ? 0.143 : 0.1325 }
+                }
+            }
+            return scene
+        }
+        // La del plan cabe en vertical.
+        if !isTall { scene.stones.removeAll { if case .pile(3, _) = $0.place { true } else { false } } }
+        for i in scene.stones.indices {
+            // 26, 21 y 22 de letra en piedras de 172, 148 y 166; en el 06, 28, 23, 23 y 24 en 204, 180, 172 y 180.
+            guard case .pile(let slot, _) = scene.stones[i].place else { continue }
+            scene.stones[i].textScale = isTall ? (slot == 1 ? 0.137 : slot == 2 ? 0.128 : 0.134) : slot == 1 ? 0.151 : slot == 2 ? 0.1325 : 0.142
+        }
+        scene.links = []
+        return scene
     }
 
     private func stage(_ scene: AssistantScene, _ layout: AssistantLayout) -> some View {
@@ -102,6 +137,7 @@ struct AssistantView: View {
             guard scene.field != nil, focus != .field, focus != .paper, focus != .key, press.modifiers.isDisjoint(with: [.command, .control, .option]),
                   let c = press.characters.first, c.isLetter || c.isNumber || c == "¿" else { return .ignored }
             // Con un método de entrada la tecla empieza una palabra a medias: va al campo cuando ya tiene el foco.
+            #if os(macOS)
             if InputMethod.isActive(), let event = NSApp.currentEvent, event.type == .keyDown {
                 focus = .field
                 Task { @MainActor in
@@ -110,6 +146,10 @@ struct AssistantView: View {
                 }
                 return .handled
             }
+            #else
+            // Igual en el iPad: con una palabra a medias, la tecla se la queda el método de entrada.
+            if InputMethod.isActive() { focus = .field; return .handled }
+            #endif
             assistant.question += press.characters
             focus = .field
             return .handled
@@ -119,7 +159,7 @@ struct AssistantView: View {
             main.action()
             return .handled
         }
-        .onExitCommand { model.back() }
+        .onEscape { model.back() }
     }
 
     private func thread(_ scene: AssistantScene) -> ThreadDriver.Mode {
@@ -145,6 +185,15 @@ struct AssistantView: View {
         .accessibilityHidden(true)
     }
 
+    private var drifts: Bool {
+        #if os(macOS)
+        isInSight && !reduceMotion && phase != .leaving
+        #else
+        // Si se ve o no ya lo mira él, y al pararse se queda donde iba: con `isInSight` aquí, el reloj las devolvía de golpe a su sitio.
+        !reduceMotion && phase != .leaving
+        #endif
+    }
+
     /// Las piedras, en dos capas iguales: la que se ve, que se balancea, y la de los botones, quieta.
     private func stoneLayer(_ scene: AssistantScene, _ layout: AssistantLayout, _ ink: BodyInk) -> some View {
         let faces = stones(scene, layout) { stone, diameter in
@@ -156,7 +205,7 @@ struct AssistantView: View {
                     faces
                 } else {
                     // Se para al salir de la pantalla y con «Reducir movimiento»; al cerrar la ventana la escena se quita entera.
-                    Drift(isOn: isInSight && !reduceMotion && phase != .leaving) { faces }
+                    Drift(isOn: drifts) { faces }
                 }
             }
             .frame(width: layout.window.width, height: layout.window.height)
@@ -187,12 +236,13 @@ struct AssistantView: View {
                     Color.clear.allowsHitTesting(false)
                     // Con `position` el botón ocuparía la capa entera para VoiceOver y Control por voz.
                     piece(stone, box.width)
+                        // Aquí y no en la capa: allí la caja del botón sería la capa.
+                        .accessibilitySortPriority(Double(-i))
                         .piece(i + 2)
                         .frame(width: box.width, height: box.width)
                         .offset(x: box.midX - box.width / 2, y: box.midY - box.width / 2)
                 }
                 .transition(.asymmetric(insertion: enter, removal: leave))
-                .accessibilitySortPriority(Double(-i))
             }
         }
         .frame(width: layout.window.width, height: layout.window.height)
@@ -211,7 +261,8 @@ struct AssistantView: View {
             // Con la hoja casi en blanco, a escribir. Con una respuesta ya puesta, primero se lee.
             case .paper(let draft): focus = draft.options.isEmpty ? .paper : .root
             // Tras una respuesta de aquí manda su botón; las letras van igual al campo.
-            default: focus = scene.field != nil && !scene.takesReturn ? .field : .root
+            // En el iPad, el teclado solo sale solo para preguntar: con una respuesta delante, taparía media (dibujo 25).
+            default: focus = scene.field != nil && !scene.takesReturn && (!isPad || scene.key == "ask") ? .field : .root
             }
         }
     }
@@ -219,7 +270,9 @@ struct AssistantView: View {
     private func announce(_ scene: AssistantScene) {
         guard !isRendering, !scene.spoken.isEmpty, scene.kind != .sending || scene.buttons.isEmpty || model.outbox.secondsLeft == Int(ReplyOutbox.hold) else { return }
         var words = scene.spoken
-        if scene.kind == .sending, !scene.buttons.isEmpty { words += " Puedes deshacerlo. Si cierras la ventana, se envía igual." }
+        if scene.kind == .sending, !scene.buttons.isEmpty {
+            words += model.app.environment.marksUnsentReplies ? " Puedes deshacerlo. Si sales de la app, no saldrá." : " Puedes deshacerlo. Si cierras la ventana, se envía igual."
+        }
         AccessibilityNotification.Announcement(words).post()
     }
 
@@ -240,7 +293,12 @@ struct AssistantView: View {
         guard !Task.isCancelled, isGreeting else { return }
         assistant.isAwake = true
         // Con VoiceOver no se cambia de pantalla solo.
-        guard !NSWorkspace.shared.isVoiceOverEnabled else { return }
+        #if os(macOS)
+        let isVoiceOverOn = NSWorkspace.shared.isVoiceOverEnabled
+        #else
+        let isVoiceOverOn = UIAccessibility.isVoiceOverRunning
+        #endif
+        guard !isVoiceOverOn else { return }
         try? await Task.sleep(for: .seconds(assistant.news.isEmpty ? 3 : 5))
         guard !Task.isCancelled, isGreeting, model.screen == .assistant else { return }
         model.go(.today)

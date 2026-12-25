@@ -28,6 +28,8 @@ struct PersonaPlacement {
     var rest: Anchor<CGRect>?
     var interest: [Anchor<CGRect>] = []
     var fills = false
+    /// De cuerpo entero: lo dice la pantalla en puntos de la ventana, no por anclas.
+    var tall: TallPose?
 }
 
 struct PersonaPlacementKey: PreferenceKey {
@@ -41,6 +43,7 @@ struct PersonaPlacementKey: PreferenceKey {
         value.rest = next.rest ?? value.rest
         value.interest += next.interest
         value.fills = value.fills || next.fills
+        value.tall = next.tall ?? value.tall
     }
 }
 
@@ -79,6 +82,9 @@ extension View {
         }
     }
 
+    /// Bob-0 de cuerpo entero (talla vertical). Las pantallas verticales ocupan la ventana: sus puntos son los del escenario.
+    func personaTall(_ pose: TallPose) -> some View { transformPreference(PersonaPlacementKey.self) { $0.tall = pose } }
+
     func personaFills() -> some View { transformPreference(PersonaPlacementKey.self) { $0.fills = true } }
 
     func stageChrome(_ chrome: StageChrome) -> some View { preference(key: StageChromeKey.self, value: chrome) }
@@ -87,6 +93,8 @@ extension View {
 extension EnvironmentValues {
     /// Cuánto ha bajado la pantalla para dejar sitio a la cápsula de estado. Lo que va a toda la ventana lo descuenta.
     @Entry var stageShift: CGFloat = 0
+    /// En la talla vertical del iPad, lo que se multiplica el dibujo de 834×1194.
+    @Entry var tallScale: CGFloat?
 }
 
 private extension Theme {
@@ -103,20 +111,31 @@ private extension Theme {
 struct StageView: View {
     var model: WindowModel
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.isRendering) private var isRendering
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isRendering) var isRendering
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// Solo lo pone el iPad (y `--render alto-…`): barra abajo, talla vertical y gestos. Ver `Stage+Pad.swift`.
+    @Environment(\.isPad) private var isPad
+    /// La ventana entera, teclado incluido. Solo se mide en el iPad.
+    @State private var full = CGSize.zero
+    @Environment(\.renderFullSize) private var renderFullSize
     /// Las pantallas que aún se ven: la de ahora y, 210 ms, la que se va.
-    @State private var stack: [Visit] = []
-    @State private var chrome = StageChrome()
-    @Namespace private var marker
+    @State var stack: [Visit] = []
+    @State var chrome = StageChrome()
+    /// Lo de Hoy vertical que comparten la pantalla y lo que va detrás de Bob-0.
+    @State var padToday = TallTodayState()
+    @State var padWeek = WeekHand()
+    @State var padSwipe = PadSwipeTrack()
+    /// El ancho en que se ha quedado la ventana: mientras no es el de ahora, está girando.
+    @State var padSettled: CGFloat = 0
+    @Namespace var marker
 
     /// Cada vez que se entra en una pantalla. Volver antes de que acabe de irse es entrar otra vez: la que se ha despedido
     /// ya ha soltado al personaje, y se quedaba sin él.
-    private struct Visit: Hashable {
+    struct Visit: Hashable {
         var screen: Screen
         var turn: Int
     }
-    private var visits: [Visit] {
+    var visits: [Visit] {
         stack.last?.screen == model.screen ? stack : stack + [Visit(screen: model.screen, turn: (stack.last?.turn ?? 0) + 1)]
     }
 
@@ -135,14 +154,27 @@ struct StageView: View {
         // La apariencia de la ventana (automática, Color o Claro) llega como claro u oscuro.
         let theme = scheme == .dark ? Theme.color : Theme.light
         GeometryReader { proxy in
-            stage(proxy.size, theme)
+            if isPad {
+                // Si la medida entera es de antes de girar, vale la de ahora.
+                padStage(proxy.size, full: renderFullSize ?? (full.width == proxy.size.width && full.height >= proxy.size.height ? full : proxy.size), theme: theme)
+            } else {
+                stage(proxy.size, theme)
+            }
         }
+        #if !os(macOS)
+        .background { Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { full = $0 }.ignoresSafeArea() }
+        #endif
         .environment(\.theme, theme)
         .environment(\.persona, model.persona)
         .environment(\.isInSight, model.isInSight)
         // Todos los enlaces de la ventana pasan por la misma puerta: solo páginas web.
         .environment(\.openURL, OpenURLAction { model.app.perform(.openURL($0)); return .handled })
+        #if os(macOS)
         .ignoresSafeArea()
+        #else
+        // El teclado no se ignora: taparía lo que se escribe.
+        .ignoresSafeArea(.container)
+        #endif
     }
 
     private func stage(_ size: CGSize, _ theme: Theme) -> some View {
@@ -229,7 +261,7 @@ struct StageView: View {
     }
 
     /// Una línea por pantalla.
-    @ViewBuilder private func content(_ screen: Screen) -> some View {
+    @ViewBuilder func content(_ screen: Screen) -> some View {
         switch screen {
         case .today: TodayView(model: model)
         case .week: WeekView(model: model)
@@ -291,7 +323,7 @@ private struct NavButton: View {
                     }
                 }
                 .contentShape(Capsule(style: .circular))
-                .contentShape(.focusEffect, Capsule(style: .circular))
+                .focusShape(Capsule(style: .circular))
                 .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)
@@ -301,7 +333,7 @@ private struct NavButton: View {
 }
 
 /// Cómo entra y sale una pantalla: sus piezas leen la fase.
-private struct ScreenLayer<Content: View>: View {
+struct ScreenLayer<Content: View>: View {
     var isLeaving: Bool
     @ViewBuilder var content: Content
     @Environment(\.isRendering) private var isRendering
@@ -320,10 +352,12 @@ private struct ScreenLayer<Content: View>: View {
 }
 
 /// Convierte las anclas en posturas y se las pasa al personaje.
-private struct PersonaDriver: View {
+struct PersonaDriver: View {
     var persona: Persona
     var placement: PersonaPlacement
     var proxy: GeometryProxy
+    /// En la talla vertical del iPad el cuerpo se mide con la ventana entera y no cambia al salir el teclado.
+    var whole: CGFloat?
 
     private struct Target: Equatable {
         var pose: Persona.Pose
@@ -335,7 +369,9 @@ private struct PersonaDriver: View {
     private var target: Target {
         func rect(_ anchor: Anchor<CGRect>?) -> CGRect? { anchor.map { proxy[$0] } }
         func center(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY) }
-        let pose: Persona.Pose = if placement.fills {
+        let pose: Persona.Pose = if let tall = placement.tall {
+            .tall(tall)
+        } else if placement.fills {
             .fill(eyes: rect(placement.eyes), thread: rect(placement.thread))
         } else if let pill = rect(placement.pill) {
             .pill(pill)
@@ -344,7 +380,8 @@ private struct PersonaDriver: View {
         } else {
             .away
         }
-        return Target(pose: pose, rest: rect(placement.rest).map(center), others: placement.interest.map { center(proxy[$0]) }, size: proxy.size)
+        return Target(pose: pose, rest: rect(placement.rest).map(center), others: placement.interest.map { center(proxy[$0]) },
+                      size: CGSize(width: proxy.size.width, height: whole ?? proxy.size.height))
     }
 
     var body: some View {

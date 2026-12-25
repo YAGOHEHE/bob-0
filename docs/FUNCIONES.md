@@ -1,6 +1,6 @@
 # Qué hace Bob-0
 
-Aquí está lo que hace cada parte de la app, con sus límites. Los datos de las imágenes son inventados. Para instalarla, ve a [Descargar e instalar](../README.md#descargar-e-instalar).
+Aquí está lo que hace cada parte de la app, con sus límites. Los datos de las imágenes son inventados. Para instalarla, ve a [Descargar e instalar](../README.md#descargar-e-instalar). Lo que sigue es la app del Mac; lo que cambia en el iPad está [al final](#en-el-ipad).
 
 Bob-0 está en la barra de menús como dos puntos, que cambian de postura según cómo va el día. Al pulsarlos se abre la ventana; mientras está abierta, la app sale también en el Dock. Con el botón derecho puedes actualizar, silenciar una hora, esconder la mascota, abrir Ajustes o salir.
 
@@ -87,3 +87,23 @@ Son: Lo siguiente, Hueco libre, Tu día, Alguien te espera, Entrega, Cuenta atr�
 ## Atajos
 
 ⌘1 a ⌘4 cambian de pantalla, ⌘K pregunta, ⌘R actualiza y ⌘, abre Ajustes.
+
+## En el iPad
+
+Es la misma app: Hoy, Semana, Cursos, Tiempo, Preguntar y las respuestas de correo, en vertical y en apaisado. No se descarga: se compila siguiendo [IPAD.md](IPAD.md). Ahí está también [qué se ha probado](IPAD.md#qué-se-ha-probado).
+
+<p align="center">
+  <img src="imagenes/ipad/preguntar.webp" width="360" alt="Preguntar en el iPad: Bob-0 responde «El jueves, tras Historia.» y propone reservar un rato para el informe de laboratorio">
+</p>
+
+Lo que hace distinto del Mac:
+
+- **No hay** barra de menús, muesca, mascota suelta, Atoll ni abrir al iniciar sesión.
+- **Gestos.** Deslizando a los lados se cambia de pantalla, menos en Tiempo, donde se arrastra el sol. Deslizando los ojos hacia arriba en Hoy se abre Preguntar. Deslizando hacia abajo en Hoy se actualiza.
+- **Ajustes.** Se abren desde Preguntar, con el botón de ajustes de arriba, al lado de la X.
+- **Avisos.** Son notificaciones de iPadOS y vienen apagados: se activan en Ajustes > Avisos. Avisan 10 minutos antes de un evento, el día de cada entrega, cuando te cabe una lección y dos días antes de que caduque la app. De correo nuevo no hay avisos: se ve al abrir Bob-0.
+- **Lectura.** Lee al abrir la app. Con ella cerrada, iPadOS decide si la deja leer y cuándo.
+- **Respuestas.** Si sales de la app durante los 5 segundos para deshacer, la respuesta no sale. Al volver te lo dice.
+- **Modo reloj.** Entra solo con la app abierta a pantalla completa y el iPad apaisado y enchufado. Sin enchufar, con el botón «Modo reloj», que sale en Hoy con el iPad apaisado. Enseña la hora y lo siguiente. Con una tarea en marcha enseña lo que queda, con una de dos caras: cada tarea nueva usa la otra. No deja que la pantalla se apague, y en las horas de silencio baja el brillo. Se sale con «Salir» (toca la pantalla para verlo), girando el iPad o, si entró solo, desenchufando.
+- **Widgets.** Los mismos doce, en la pantalla de inicio.
+- **Plan de estudio.** Si un curso tiene uno, llega con lo que traes del Mac. No se puede crear ni importar desde la app, ni en el Mac ni en el iPad.

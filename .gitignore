@@ -9,3 +9,7 @@ client_secret*.json
 *credentials*.json
 .env*
 Local.xcconfig
+# Archivos de traspaso, su código y perfiles de Apple
+*.bob0
+*.mobileprovision
+codigo.txt

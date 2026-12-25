@@ -45,6 +45,8 @@ struct PersonaPalette: Equatable {
     }
 
     var body, light, deep, rim, shadow, lidTop, lidMiddle, lidBottom, eye, eyeEdge: RGB
+    /// Los párpados ya van apagados: que no se apaguen otra vez.
+    private(set) var isSoft = false
 
     /// `tint`: el reflejo del cielo en el Tiempo.
     init(body: RGB, eye: RGB, isLight: Bool, tint: RGB? = nil) {
@@ -61,6 +63,16 @@ struct PersonaPalette: Equatable {
         lidMiddle = body.mixed(lidGlow, 0.2)
         lidBottom = body.mixed(body.mixed(lidGlow, 0.2), 0.45)
         eyeEdge = RGB(isLight ? 0xdbe4fa : 0xecdcc3)
+    }
+
+    /// Los párpados más apagados: con los ojos muy grandes y a media asta pesarían demasiado (dibujo 24 del iPad).
+    func softLids() -> PersonaPalette {
+        var soft = self
+        soft.lidTop = body.mixed(lidTop, 0.5)
+        soft.lidMiddle = body.mixed(lidMiddle, 0.45)
+        soft.lidBottom = body.mixed(soft.lidMiddle, 0.45)
+        soft.isSoft = true
+        return soft
     }
 
     init(theme: Theme, tint: Color?, environment: EnvironmentValues) {

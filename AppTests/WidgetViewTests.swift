@@ -402,4 +402,279 @@ private var everyState: [WidgetState] {
         #expect(WidgetInbox(group: folder).pending().last?.kind == .lessonUndone(id, of: first.id))
         #expect(presses.last(course: id) == nil && WidgetDeckReader.load(from: folder)?.courses[0].done == 14)
     }
+
+    // MARK: El iPad
+
+    /// Los widgets de un iPad de 11 pulgadas, en color y apagados.
+    private func pad(_ state: WidgetState, _ scheme: ColorScheme = .dark, _ mode: WidgetMode = .full) -> WidgetLayout {
+        WidgetLayout(state, style: WidgetStyle(look: state.look, scheme: scheme, mode: mode), metrics: .pad)
+    }
+
+    /// Se hace a 155 y se ve a 136: lo medido aquí se divide por esto para saber lo que mide en pantalla.
+    private let padScale: CGFloat = 155 / 136
+
+    @Test func enElIPadLaLetraSeVeDeCatorceYNadaSeSale() {
+        for state in everyState {
+            let layout = pad(state), bounds = CGRect(origin: .zero, size: layout.size).insetBy(dx: -4, dy: -3)
+            for label in labels(layout) {
+                let context = "\(state.kind) \(label.lines)"
+                #expect(label.size / padScale >= 13.9, "\(context) \(label.size / padScale)")
+                #expect(bounds.contains(label.frame), "\(context) \(label.frame)")
+                if label.isAccent { #expect(!label.isCut && label.lines.count == 1, "\(context)") }
+            }
+        }
+    }
+
+    @Test func enElIPadLosTextosNoSePisan() {
+        for state in everyState {
+            let layout = pad(state), all = labels(layout)
+            for (i, a) in all.enumerated() {
+                for b in all.dropFirst(i + 1) {
+                    let x = a.frame.insetBy(dx: 1, dy: a.size * 0.14), y = b.frame.insetBy(dx: 1, dy: b.size * 0.14)
+                    #expect(!x.intersects(y), "\(state.kind): \(a.lines) pisa \(b.lines)")
+                }
+            }
+            for tap in layout.taps {
+                for label in labels(layout.marks) {
+                    #expect(!label.frame.insetBy(dx: 1, dy: label.size * 0.14).intersects(tap.frame), "\(state.kind): \(label.lines) bajo \(tap.spoken)")
+                }
+            }
+        }
+    }
+
+    /// «Aula 12, acaba en 40 min» llegaba hasta la cabeza.
+    @Test func enElIPadLaCabezaNoTapaLetra() {
+        var deck = sample
+        deck.next = only(.event(HourEvent(clock: "14:00", title: "Laboratorio de química", place: "Aula 12", tone: .yellow, at: now.addingTimeInterval(40 * 60), isNow: true)))
+        for state in everyState + [state(.today, deck)] {
+            let layout = pad(state)
+            for case .head(let head) in layout.marks where head.hasBody {
+                let center = CGPoint(x: head.box.midX, y: head.box.midY), rx = head.box.width / 2 + 2, ry = head.box.height / 2 + 2
+                for label in labels(layout.marks) {
+                    let box = label.frame.insetBy(dx: 0, dy: label.size * 0.2)
+                    let x = (min(max(center.x, box.minX), box.maxX) - center.x) / rx, y = (min(max(center.y, box.minY), box.maxY) - center.y) / ry
+                    #expect(x * x + y * y >= 1, "\(label.lines)")
+                }
+            }
+        }
+    }
+
+    /// «Ejemplo» rozaba lo que tenía debajo. Se mide la tinta, no la caja del renglón.
+    @Test func enElIPadEjemploTieneSuSitio() {
+        var deck = sample
+        deck.isSample = true
+        deck.readAt = now.addingTimeInterval(-6 * 3600)
+        var plan = deck, far = deck, free = deck
+        plan.courses[0].next = "Límites y continuidad de funciones de varias variables"
+        far.due = only(.task(DueTask(title: "Práctica de laboratorio", tone: .orange, due: now.addingTimeInterval(9 * 86_400))))
+        free.free = only(.say(SayPiece(title: "Libre", detail: "Nada hasta mañana a las 10:00.", face: .happy)))
+        func top(_ label: WidgetLabel) -> CGFloat {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: label.lines[0], attributes: [.font: AppFont.ctFont(label.size, label.weight, contextual: label.tracking == 0)]))
+            return label.frame.minY + label.baseline - CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).maxY
+        }
+        for state in WidgetKind.allCases.map({ state($0, deck) }) + [state(.course, plan), state(.due, far), state(.free, free)] {
+            let layout = pad(state), room = 5 * padScale
+            #expect(!text(layout).contains("Leído"))
+            guard let at = layout.marks.lastIndex(where: { if case .box = $0 { true } else { false } }), case .box(let badge, _, _, _) = layout.marks[at],
+                  case .text(let word)? = layout.marks.last, word.lines == ["Ejemplo"] else { Issue.record("\(state.kind) sin «Ejemplo»"); continue }
+            let near = badge.insetBy(dx: -room, dy: 0)
+            for mark in layout.marks[..<at] + layout.taps.flatMap(\.marks) {
+                switch mark {
+                case .text(let label) where label.frame.maxX > near.minX && label.frame.minX < near.maxX:
+                    #expect(top(label) >= badge.maxY + room, "\(state.kind) \(label.lines) \((top(label) - badge.maxY) / padScale)")
+                case .box(let box, _, _, _) where box.maxX > near.minX && box.minX < near.maxX:
+                    #expect(box.minY >= badge.maxY + room, "\(state.kind) \(box) \(badge)")
+                case .head(let head):
+                    #expect(head.box.minY >= badge.maxY + room || head.box.maxX < near.minX, "\(state.kind) \(head.box) \(badge)")
+                default: break
+                }
+            }
+        }
+    }
+
+    @Test func enElIPadNoSeCortaHastaCuandoEstasLibre() {
+        var deck = sample
+        deck.free = only(.say(SayPiece(title: "Libre", detail: "Nada hasta mañana a las 10:00.", face: .happy)))
+        #expect(text(pad(state(.free, deck))).contains("a las 10:00."))
+    }
+
+    @Test func enElIPadLosBotonesMidenCuarentaYCuatro() {
+        for state in everyState {
+            for tap in pad(state).taps {
+                #expect(tap.frame.height / padScale >= 43.9 && tap.frame.width / padScale >= 43.9, "\(state.kind) \(tap.spoken) \(tap.frame)")
+            }
+        }
+    }
+
+    @Test func enElIPadConElCatalogoSaleTodo() {
+        for kind in WidgetKind.allCases {
+            #expect(labels(pad(state(kind))).allSatisfy { !$0.isCut }, "\(kind) \(labels(pad(state(kind))).filter(\.isCut).map(\.lines))")
+        }
+        #expect(pad(state(.ask)).taps.count == 2)
+        #expect(text(pad(state(.today))).contains("Aula 12"))
+        #expect(pad(state(.course)).taps.map(\.spoken) == ["Lección hecha, Álgebra lineal"])
+    }
+
+    @Test func enElIPadElContrasteBasta() {
+        func rgba(_ color: Color) -> [Double] {
+            let c = color.resolve(in: EnvironmentValues())
+            return [Double(c.red), Double(c.green), Double(c.blue), Double(c.opacity)]
+        }
+        func over(_ top: [Double], _ bottom: [Double]) -> [Double] { (0..<3).map { top[$0] * top[3] + bottom[$0] * (1 - top[3]) } + [1] }
+        func light(_ c: [Double]) -> Double {
+            let l = c.prefix(3).map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+        }
+        for state in everyState where state.kind != .weather {
+            for scheme in [ColorScheme.light, .dark] {
+                for label in labels(pad(state, scheme)) {
+                    let all = label.under.map(rgba), solid = all.filter { $0[3] > 0.99 }, veils = all.filter { $0[3] <= 0.99 }
+                    #expect(!solid.isEmpty, "\(state.kind) \(label.lines) sin fondo")
+                    for ground in solid {
+                        let back = veils.reduce(ground) { over($1, $0) }
+                        let a = light(over(rgba(label.ink), back)), b = light(back)
+                        #expect((max(a, b) + 0.05) / (min(a, b) + 0.05) >= (label.size >= 24 ? 3 : 4.5), "\(state.kind) \(scheme) \(label.lines)")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: El llavero compartido
+
+    private final class MemoryShelf: ShelfStoring {
+        var items: [String: Data] = [:]
+        var isLocked = false
+        struct Locked: Error {}
+        func read(_ account: String) throws -> Data? { if isLocked { throw Locked() }; return items[account] }
+        func write(_ account: String, _ data: Data) throws { if isLocked { throw Locked() }; items[account] = data }
+        func delete(_ account: String) { items[account] = nil }
+        func accounts() throws -> [String] { if isLocked { throw Locked() }; return Array(items.keys) }
+    }
+
+    @Test func elMazoVaATrozosYNoDejaViejos() throws {
+        let memory = MemoryShelf(), shelf = WidgetShelf(store: memory)
+        #expect(try shelf.deck() == nil)
+        let big = Data((0..<250_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        try shelf.publish(big)
+        #expect(try shelf.deck() == big && memory.items.count == 4)
+        #expect(memory.items.values.allSatisfy { $0.count <= WidgetShelf.chunk })
+        let small = Data("hola".utf8)
+        try shelf.publish(small)
+        #expect(try shelf.deck() == small && memory.items.count == 2)
+    }
+
+    @Test func loPulsadoVaYVuelveUnaSolaVez() throws {
+        let memory = MemoryShelf(), shelf = WidgetShelf(store: memory)
+        let app = try folder(), widget = try folder(), name = "pruebas-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer {
+            try? FileManager.default.removeItem(at: app)
+            try? FileManager.default.removeItem(at: widget)
+            defaults.removePersistentDomain(forName: name)
+        }
+        var deck = sample
+        let id = deck.courses[0].id
+        try JSONEncoder().encode(deck).write(to: app.appendingPathComponent("widget.json"))
+        let courier = WidgetCourier(shelf: shelf, folder: app)
+        courier.publish()
+        shelf.mirror(into: widget)
+        #expect(WidgetDeckReader.load(from: widget) == deck)
+
+        // Se pulsa en el widget y se manda por el llavero.
+        #expect(try LessonPresses(folder: widget, defaults: defaults, now: .now).press(course: id, undo: false, send: shelf.send))
+        shelf.mirror(into: widget)
+        #expect(WidgetDeckReader.load(from: widget)?.courses[0].done == 15)
+
+        #expect(courier.collect() && !courier.collect())
+        let action = try #require(WidgetInbox(group: app).pending().first)
+        courier.publish()
+        #expect(try shelf.presses().count == 1, "con su archivo sin apuntar, se queda")
+
+        // La app la apunta: deck guardado con su id y archivo fuera.
+        deck.courses[0].done = 15
+        deck.applied = [action.id]
+        try JSONEncoder().encode(deck).write(to: app.appendingPathComponent("widget.json"))
+        WidgetInbox(group: app).remove([action.id])
+        courier.publish()
+        #expect(try shelf.presses().isEmpty)
+        shelf.mirror(into: widget)
+        #expect(WidgetInbox(group: widget).pending().isEmpty && WidgetDeckReader.load(from: widget)?.courses[0].done == 15)
+        #expect(!courier.collect())
+    }
+
+    @Test func unaYaSumadaQueSigueEnElLlaveroNoSeRepite() throws {
+        let memory = MemoryShelf(), shelf = WidgetShelf(store: memory), app = try folder()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let action = WidgetAction(kind: .lessonDone(sample.courses[0].id), at: .now)
+        var deck = sample
+        deck.applied = [action.id]
+        try JSONEncoder().encode(deck).write(to: app.appendingPathComponent("widget.json"))
+        try shelf.send(action)
+        #expect(!WidgetCourier(shelf: shelf, folder: app).collect())
+        #expect(try shelf.presses().isEmpty && WidgetInbox(group: app).pending().isEmpty)
+    }
+
+    /// Doce widgets se recargan cuando quieren: lo recién pulsado no se puede perder.
+    @Test func loPulsadoMientrasOtroWidgetSeRecargaNoSePierde() throws {
+        final class Slow: ShelfStoring {
+            let memory = MemoryShelf()
+            var whileListing: (() -> Void)?
+            func read(_ account: String) throws -> Data? { try memory.read(account) }
+            func write(_ account: String, _ data: Data) throws { try memory.write(account, data) }
+            func delete(_ account: String) { memory.delete(account) }
+            func accounts() throws -> [String] {
+                let found = try memory.accounts(), press = whileListing
+                whileListing = nil
+                press?()
+                return found
+            }
+        }
+        let slow = Slow(), shelf = WidgetShelf(store: slow), widget = try folder(), name = "pruebas-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name))
+        defer {
+            try? FileManager.default.removeItem(at: widget)
+            defaults.removePersistentDomain(forName: name)
+        }
+        try shelf.publish(try JSONEncoder().encode(sample))
+        shelf.mirror(into: widget)
+        let id = sample.courses[0].id
+        slow.whileListing = { _ = try? LessonPresses(folder: widget, defaults: defaults, now: .now).press(course: id, undo: false, send: shelf.send) }
+        shelf.mirror(into: widget)
+        shelf.mirror(into: widget)
+        #expect(try shelf.presses().count == 1 && WidgetDeckReader.load(from: widget)?.courses[0].done == 15)
+
+        // Si no se puede mandar, no se da por pulsado.
+        slow.memory.isLocked = true
+        #expect(throws: (any Error).self) { try LessonPresses(folder: widget, defaults: defaults, now: .now).press(course: id, undo: false, send: shelf.send) }
+        #expect(WidgetInbox(group: widget).pending().count == 1)
+    }
+
+    /// El llavero sobrevive a borrar la app.
+    @Test func reinstaladaNoEnsenaLoDeAntes() throws {
+        let memory = MemoryShelf(), shelf = WidgetShelf(store: memory), app = try folder().appendingPathComponent("Widgets")
+        defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        try shelf.publish(try JSONEncoder().encode(sample))
+        try shelf.send(WidgetAction(kind: .lessonDone(sample.courses[0].id), at: .now))
+        let courier = WidgetCourier(shelf: shelf, folder: app)
+        courier.start()
+        #expect(memory.items.isEmpty && WidgetInbox(group: app).pending().isEmpty)
+        #expect(try app.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        // La segunda vez, lo que haya es de esta.
+        try shelf.send(WidgetAction(kind: .lessonDone(sample.courses[0].id), at: .now))
+        courier.start()
+        #expect(WidgetInbox(group: app).pending().count == 1)
+    }
+
+    @Test func conElLlaveroCerradoLaCarpetaSeQuedaComoEstaba() throws {
+        let memory = MemoryShelf(), shelf = WidgetShelf(store: memory), widget = try folder()
+        defer { try? FileManager.default.removeItem(at: widget) }
+        try shelf.publish(try JSONEncoder().encode(sample))
+        shelf.mirror(into: widget)
+        memory.isLocked = true
+        shelf.mirror(into: widget)
+        #expect(WidgetDeckReader.load(from: widget) == sample)
+        memory.isLocked = false
+        memory.items = [:]
+        shelf.mirror(into: widget)
+        #expect(WidgetDeckReader.load(from: widget) == nil)
+    }
 }

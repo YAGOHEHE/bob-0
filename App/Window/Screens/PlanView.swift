@@ -8,6 +8,12 @@ private enum PlanFocus: Hashable { case back, main }
 struct PlanView: View {
     var model: WindowModel
     var plan: PlanBoard
+    /// Solo la lista, en todo el hueco: la abre el plan vertical del iPad.
+    var listOnly = false
+    /// El color de la semana de ahora en la lista.
+    var nowTone = Tone.orange
+    /// Se ha elegido un paso en la lista.
+    var onPick: () -> Void = {}
     @FocusState private var focus: PlanFocus?
     @State private var lastMark = Date.distantPast
     /// El plan ya no está arriba del todo: lo que sale por arriba se funde.
@@ -40,8 +46,13 @@ struct PlanView: View {
         .onChange(of: (model.planStep ?? plan.now) == plan.now) { _, _ in lastMark = Date() }
     }
 
-    private func content(_ base: PlanLayout) -> some View {
+    private func content(_ base: PlanLayout) -> AnyView {
         var layout = base
+        if listOnly {
+            layout.list = CGRect(origin: .zero, size: base.window)
+            // A todo el ancho y para el dedo, con la letra grande.
+            layout.size = .large
+        }
         // En una columna, el bloque de arriba mide lo que le toca, y el resto es para el plan.
         // Solo crece si lo imprescindible no cabe: la fila pulsada apenas se mueve de sitio.
         if layout.size == .small {
@@ -52,10 +63,11 @@ struct PlanView: View {
             let essential = PlanStepFit.make(texts, width: width, height: 0, type: layout.type, titleWeight: theme.titleWeight)
             layout.fitCard(essential.height, buttons: row != nil)
         }
-        return ZStack(alignment: .topLeading) {
+        if listOnly { return AnyView(list(layout).planPlace(layout.list)) }
+        return AnyView(ZStack(alignment: .topLeading) {
             Button { model.ask() } label: { Color.clear.contentShape(Ellipse()).modifier(WatchedFocus()) }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Ellipse())
+                .focusShape(Ellipse())
                 .accessibilityLabel("Hablar con el asistente")
                 .personaSlot(.peek)
                 .accessibilitySortPriority(-1)
@@ -85,7 +97,7 @@ struct PlanView: View {
                 .piece(1)
                 .accessibilitySortPriority(2)
                 .planPlace(layout.list)
-        }
+        })
     }
 
     private func title(_ layout: PlanLayout) -> some View {
@@ -264,7 +276,7 @@ struct PlanView: View {
         let isCurrent = phase.id == plan.nowPhase
         let sessions = phase.sections.reduce(0) { $0 + $1.sessions }, done = phase.sections.reduce(0) { $0 + $1.done }
         if !isOpen {
-            PlanBlock(title: phase.title, note: "\(sessions) sesiones", tone: done == sessions ? .mint : isCurrent ? .orange : .veil,
+            PlanBlock(title: phase.title, note: "\(sessions) sesiones", tone: done == sessions ? .mint : isCurrent ? nowTone : .veil,
                       isDone: done == sessions, isOpen: false, size: isSmall ? 20 : 24, noteSize: isSmall ? 15 : 17, width: layout.list.width) {
                 toggle { model.planPhases.insert(phase.id) }
             }
@@ -275,7 +287,7 @@ struct PlanView: View {
                     FittedText(fit: TextFit.fit(phase.title, size: isSmall ? 16 : 18, min: isSmall ? 16 : 18, lines: 4, extraLines: 4, weight: 660,
                                                 width: layout.list.width - 16), weight: 660)
                         .foregroundStyle(theme.over)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, listOnly ? 20 : 8)
                         .contentShape(Rectangle())
                         .modifier(WatchedFocus())
                 }
@@ -295,7 +307,7 @@ struct PlanView: View {
             }
             let hidden = model.planShowsDone ? [] : finished.map(\.id)
             ForEach(phase.sections.filter { !hidden.contains($0.id) && $0.id >= (from?.section ?? 0) }) { section in
-                PlanSection(model: model, plan: plan, section: section, size: layout.size, width: layout.list.width,
+                PlanSection(model: model, plan: plan, section: section, size: layout.size, width: layout.list.width, nowTone: nowTone, onPick: onPick,
                             from: from?.section == section.id ? from?.row : nil)
                     .planAnchor("a-s\(section.id)")
             }
@@ -376,7 +388,7 @@ private struct PlanBlock: View {
             .foregroundStyle(paint.ink)
             .background { PlanPaint(paint: paint, radius: radius) }
             .contentShape(Rectangle())
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .circular))
+            .focusShape(RoundedRectangle(cornerRadius: radius, style: .circular))
             .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)
@@ -406,8 +418,11 @@ private struct PlanSection: View {
     var section: PlanBoard.Section
     var size: StageSize
     var width: CGFloat
+    var nowTone: Tone
+    var onPick: () -> Void
     /// Solo al dibujar fuera de pantalla: la primera fila que sale.
     var from: Int?
+    @Environment(\.isPad) private var isPad
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -415,19 +430,22 @@ private struct PlanSection: View {
     private var isNow: Bool { section.id == plan.nowSection }
     private var isDone: Bool { section.done == section.sessions }
     private var radius: CGFloat { min(theme.radius * 0.8, 28) }
+    /// En el iPad, nada por debajo de 17.
+    private func least(_ size: CGFloat) -> CGFloat { isPad ? max(TallStage.smallestText, size) : size }
 
     var body: some View {
         if section.rows.count == 1, let row = section.rows.first { single(row) } else { week }
     }
 
     private var week: some View {
-        let paint = CoursePaint.paint(isNow ? .orange : isDone ? .mint : .veil, theme)
+        let paint = CoursePaint.paint(isNow ? nowTone : isDone ? .mint : .veil, theme)
         return VStack(alignment: .leading, spacing: 6) {
             if from == nil { header(paint) }
             if isOpen {
                 ForEach(section.rows.filter { $0.id >= (from ?? 0) }) { row in
                     PlanRow(row: row, paint: paint, isPicked: model.planStep == row.id, size: size, width: width - 12) {
                         model.selectStep(row.id)
+                        onPick()
                     }
                     .background { Color.clear.id("r\(row.id)") }
                 }
@@ -444,14 +462,14 @@ private struct PlanSection: View {
         let isStarted = section.done > 0
         let count = PlanText.count(done: section.done, of: section.sessions)
         let headSize: CGFloat = size == .large ? 22 : size == .medium ? 19 : 17
-        let countSize: CGFloat = size == .large ? 17 : 15
+        let countSize = least(size == .large ? 17 : 15)
         let countWidth = isStarted ? TextFit.width(count, font: AppFont.ctFont(countSize, 560)) + 10 : 0
         let room = width - 12 - 24 - countWidth - (isDone ? 26 : 0) - 24
         // En una columna, solo «Semana 1».
         let head = TextFit.fit(PlanText.head(name), size: headSize, min: size == .small ? 14 : headSize, lines: size == .small ? 1 : 3,
                                extraLines: size == .small ? 1 : 3, weight: 650, width: room)
         let sub = size == .small ? "" : PlanText.theme(name)
-        let subSize: CGFloat = size == .large ? 16 : 15
+        let subSize = least(size == .large ? 16 : 15)
         return Button {
             withAnimation(reduceMotion ? nil : .stage(0.3)) {
                 if isOpen { model.planOpen.remove(section.id) } else { model.planOpen.insert(section.id) }
@@ -473,7 +491,7 @@ private struct PlanSection: View {
             .padding(.horizontal, 12)
             .padding(.vertical, size == .small ? 9 : 12)
             .contentShape(Rectangle())
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 20, style: .circular))
+            .focusShape(RoundedRectangle(cornerRadius: 20, style: .circular))
             .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)
@@ -485,28 +503,29 @@ private struct PlanSection: View {
     private func single(_ row: PlanBoard.Row) -> some View {
         let isPicked = model.planStep == row.id
         // El elegido lleva el papel del bloque grande, para que se vea cuál es.
-        let paint = CoursePaint.paint(isPicked ? .paper : isNow ? .orange : isDone ? .mint : .veil, theme)
+        let paint = CoursePaint.paint(isPicked ? .paper : isNow ? nowTone : isDone ? .mint : .veil, theme)
         let inner = width - 36
         let textSize: CGFloat = size == .large ? 20 : size == .medium ? 18 : 17
         let short = TextFit.fit(PlanText.glued(row.short), size: textSize, min: 15, lines: 2, extraLines: 2, weight: 650, width: inner)
         let isHalf = row.done > 0 && row.done < row.sessions
+        let small = least(15)
         let head = PlanText.head(section.title)
-        return Button { model.selectStep(row.id) } label: {
+        return Button { model.selectStep(row.id); onPick() } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if !head.isEmpty {
-                    FittedText(fit: TextFit.fit(head, size: 15, min: 15, lines: 3, extraLines: 3, weight: 560, width: inner), weight: 560)
+                    FittedText(fit: TextFit.fit(head, size: small, min: small, lines: 3, extraLines: 3, weight: 560, width: inner), weight: 560)
                         .foregroundStyle(paint.ink2)
                 }
                 FittedText(fit: short, weight: 650, lineHeight: 1.2)
                 if isHalf {
                     HStack(spacing: 12) {
                         LittleThread(progress: Double(row.done) / Double(row.sessions), dot: 14, lead: 10).accessibilityHidden(true)
-                        Text(PlanText.count(done: row.done, of: row.sessions)).font(.app(15, 660)).monospacedDigit().fixedSize()
+                        Text(PlanText.count(done: row.done, of: row.sessions)).font(.app(small, 660)).monospacedDigit().fixedSize()
                     }
                     .padding(.top, 4)
                 } else if row.sessions > 1 || row.state == .done {
                     HStack(spacing: 8) {
-                        if row.sessions > 1 { Text("\(row.sessions) sesiones").font(.app(15, 560)).monospacedDigit() }
+                        if row.sessions > 1 { Text("\(row.sessions) sesiones").font(.app(small, 560)).monospacedDigit() }
                         if row.state == .done { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)) }
                     }
                 }
@@ -517,7 +536,7 @@ private struct PlanSection: View {
             .foregroundStyle(paint.ink)
             .background { PlanPaint(paint: paint, radius: radius) }
             .contentShape(Rectangle())
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .circular))
+            .focusShape(RoundedRectangle(cornerRadius: radius, style: .circular))
             .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)
@@ -565,7 +584,7 @@ private struct PlanRow: View {
                 if isPicked { PaintFill(paint: paper, shape: shape) } else if isNow { shape.fill(theme.button) } else if isHovering { shape.fill(paint.ink.opacity(0.08)) }
             }
             .contentShape(shape)
-            .contentShape(.focusEffect, shape)
+            .focusShape(shape)
             .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)

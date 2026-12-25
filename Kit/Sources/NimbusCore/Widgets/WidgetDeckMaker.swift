@@ -313,7 +313,7 @@ public struct WidgetDeckMaker: Sendable {
         /// Del paso que toca con `done` sesiones hechas, solo su título.
         func step(_ c: Course, done: Int) -> String? {
             var c = c
-            c.doneLessons = done
+            c.setDone(done, at: .distantPast, byHand: false)
             guard let index = c.planNext?.index else { return nil }
             let title = WidgetPrivacy.clean(c.steps[index].title)
             return title.isEmpty ? nil : BoardText.clipped(BoardText.step(title), to: 60)

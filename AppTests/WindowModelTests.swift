@@ -204,6 +204,46 @@ private final class Reader: GoogleReading, @unchecked Sendable {
         #expect(h.work.book.minutes["a"] == nil)
     }
 
+    /// El modo reloj: ni el tiempo ni la cara de una tarea se pierden al dejarla, cerrar la app o deshacer «Hecho».
+    @Test func laConcentracionConservaSuCaraYSuTiempo() async {
+        let h = Harness()
+        var settings = AppSettings()
+        let course = Course(name: "Álgebra", totalLessons: 10, doneLessons: 2, minutesPerLesson: 35)
+        settings.courses = [course]
+        var (app, model) = await h.start(settings: settings)
+        #expect(FocusFace.current(in: model) == nil)
+        model.startTask("a")
+        #expect(FocusFace.current(in: model) == .blocks)
+        h.now = at(13, 10)
+        model.leaveTask()
+        h.now = at(13, 40)
+        model.startTask("a")
+        #expect(FocusFace.current(in: model) == .blocks)
+        #expect(model.runningSession?.secondsLeft(now: h.now) == 35 * 60 && model.focus(of: "a")?.total == 45 * 60)
+        // Se cierra la app y se abre cinco minutos después.
+        h.now = at(13, 45)
+        (app, model) = await h.start(settings: settings)
+        #expect(FocusFace.current(in: model) == .blocks)
+        #expect(model.runningSession?.secondsLeft(now: h.now) == 30 * 60 && model.focus(of: "a")?.total == 45 * 60)
+        model.finishTask("a")
+        model.toast?.undo?()
+        model.startTask("a")
+        #expect(FocusFace.current(in: model) == .blocks && model.runningSession?.seconds == 30 * 60)
+        // Otra tarea, el otro turno. Volver a la de antes no lo gasta.
+        model.startTask("course:\(course.id.uuidString)")
+        #expect(FocusFace.current(in: model) == .face)
+        model.startTask("a")
+        #expect(FocusFace.current(in: model) == .blocks)
+        // Acabado el tiempo no queda nada que seguir: es una concentración nueva y le toca la que no salió la última vez.
+        h.now = at(15)
+        model.leaveTask()
+        #expect(model.lastFocusFace == "face")
+        model.startTask("a")
+        #expect(model.focus(of: "a")?.face == nil)
+        #expect(FocusFace.current(in: model) == .blocks && model.lastFocusFace == "blocks")
+        _ = app
+    }
+
     /// La cuenta se enseña en minutos: recalcular cada segundo no cambiaba nada de lo que se ve.
     @Test func conTareaEnMarchaAvanzaCuandoCambiaLaCuenta() async {
         let h = Harness()
@@ -938,7 +978,7 @@ private final class Reader: GoogleReading, @unchecked Sendable {
         let h = Harness()
         h.work.book.reserved = [block("manana", 13, day: 1)]
         let (app, model) = await start(h)
-        app.settings.courses[0].doneLessons = 20
+        app.settings.courses[0].setDone(20, at: at(13))
         let short = app.settings.courses[0].planNext?.short
         let titles = model.snapshotForAI(now: at(13)).events.filter { $0.id == "reserved:manana" }.map(\.title)
         #expect(short != "Rumbo directo e inverso" && titles == [short])

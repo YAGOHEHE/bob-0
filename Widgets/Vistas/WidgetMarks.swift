@@ -12,6 +12,14 @@ enum WidgetShape: Equatable {
         case .large: CGSize(width: 344, height: 344)
         }
     }
+    /// Con lo que se hace el widget en un iPad de 11 pulgadas.
+    var padSize: CGSize {
+        switch self {
+        case .small: CGSize(width: 155, height: 155)
+        case .medium: CGSize(width: 342, height: 155)
+        case .large: CGSize(width: 342, height: 342)
+        }
+    }
     static func of(_ kind: WidgetKind) -> WidgetShape {
         switch kind {
         case .next, .free, .due, .countdown, .face, .weather: .small

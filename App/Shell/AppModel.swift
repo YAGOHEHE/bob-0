@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import NimbusCore
 import NimbusGoogle
 import NimbusWeather
@@ -10,7 +10,6 @@ import notify
     enum Connection: Equatable { case notConnected, connecting, connected, needsReconnect }
     static let keychainProblem = "No he podido usar el llavero."
     static let permissionsURL = URL(string: "https://myaccount.google.com/permissions")!
-    static let locationSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!
     private(set) var snapshot: Snapshot?
     private(set) var plan: DayPlan?
     private(set) var isRefreshing = false
@@ -42,10 +41,14 @@ import notify
     @ObservationIgnored var onOpenWindow: () -> Void = {}
     @ObservationIgnored var onOpenSettings: (SettingsTab?) -> Void = { _ in }
     @ObservationIgnored var onOpenGuide: (GuideSection) -> Void = { _ in }
+    /// «Ver cómo», en el aviso de que la app caduca. Solo el iPad.
+    @ObservationIgnored var onShowRenewal: () -> Void = {}
     /// Al arrancar sin cuenta: la app solo es un icono en la barra y hay que enseñar por dónde se empieza.
     @ObservationIgnored var onNeedsSetup: () -> Void = {}
     /// Se ha desconectado o es otra cuenta: lo decidido sobre la anterior se borra.
     @ObservationIgnored var onAccountForgotten: () -> Void = {}
+    /// Solo con `keepsWorkWithoutAccount`: ya se sabe qué cuenta está conectada.
+    @ObservationIgnored var onAccountKnown: (String) -> Void = { _ in }
     /// Con la ventana delante el saludo se da dentro, no en la muesca.
     @ObservationIgnored var isWindowInFront: () -> Bool = { false }
     @ObservationIgnored var onGreetInWindow: (Greeting) -> Void = { _ in }
@@ -55,6 +58,8 @@ import notify
     @ObservationIgnored var workBook: () -> WorkBook = { WorkBook() }
     /// Un widget ha sumado una sesión o una lección: la ventana cierra la que estuviera en marcha.
     @ObservationIgnored var onPressCounted: @MainActor (WidgetAction) -> Void = { _ in }
+    /// Lo decidido en la ventana ha cambiado. En el iPad rehace los avisos puestos.
+    @ObservationIgnored var onWorkChanged: () -> Void = {}
     /// Al acabar de arrancar, cuando ya se sabe si hay cuenta.
     @ObservationIgnored var onStarted: () -> Void = {}
     /// Con la ventana a la vista no hace falta avisar.
@@ -108,9 +113,12 @@ import notify
     @ObservationIgnored private(set) var widgets: WidgetPublisher?
     @ObservationIgnored private var appliedLaunchAtLogin = false
 
-    @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var watcher: ReturnWatcher?
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    // Los pone `watchSystem()`, que cada sistema escribe en su archivo (`AppModel+Mac`, `AppModel+iPad`).
+    @ObservationIgnored var timer: Timer?
+    #if os(macOS)
+    @ObservationIgnored var watcher: ReturnWatcher?
+    #endif
+    @ObservationIgnored var observers: [NSObjectProtocol] = []
 
     init(environment: AppEnvironment) { env = environment }
 
@@ -181,26 +189,16 @@ import notify
         await finishStarting()
     }
 
-    private func watchSystem() {
+    /// Cada minuto, mientras la app esté en marcha.
+    func startClock() {
         let t = Timer(timeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { _ = Task { await self?.tick() } } }
         t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
 
-        let back: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { _ = Task { await self?.cameBack() } } }
-        let woke: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { _ = Task { await self?.cameBack(woke: true) } } }
-        let workspace = NSWorkspace.shared.notificationCenter
-        observers = [workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: woke),
-                     workspace.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main, using: back)]
-        observers.append(DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main, using: back))
-
-        let store = env.store
-        let w = ReturnWatcher(minimumHours: settings.greetingHours, calendar: env.calendar(), lastSeen: store?.loadLastSeen(),
-                              save: { try? store?.saveLastSeen($0) },
-                              onReturn: { [weak self] greeting in Task { await self?.greet(greeting) } })
-        watcher = w
-        w.start()
-
+    /// Lo que se pulsa en un widget con la app en marcha.
+    func watchWidgetPresses() {
         var token: Int32 = 0
         // Dura lo que la app. No lleva nada dentro: solo dice que mire la carpeta.
         notify_register_dispatch(WidgetInbox.notification, &token, .main) { [weak self] _ in MainActor.assumeIsolated { self?.applyWidgetPresses() } }
@@ -422,8 +420,8 @@ import notify
         result.timeZone = env.calendar().timeZone.identifier
         // Sin permiso, lo leído no se guarda.
         if state == .notConnected {
-            forgetAccountData()
-            onAccountForgotten()
+            forgetAccountData(keepingWork: env.keepsWorkWithoutAccount)
+            if !env.keepsWorkWithoutAccount { onAccountForgotten() }
             await env.reader.forgetCache()
             if connection != .connecting { connection = .notConnected; accountAddress = nil }
             recompute()
@@ -479,7 +477,10 @@ import notify
     }
 
     /// Lo decidido en la ventana ha cambiado.
-    func widgetsChanged() { scheduleWidget() }
+    func widgetsChanged() {
+        scheduleWidget()
+        onWorkChanged()
+    }
 
     private func scheduleWidget() {
         widgets?.request { [weak self] in self?.widgetInput() }
@@ -525,7 +526,7 @@ import notify
         var new = settings
         guard let i = new.courses.firstIndex(where: { $0.id == course }),
               delta > 0 ? new.courses[i].doneLessons < new.courses[i].totalLessons : new.courses[i].doneLessons > 0 else { return false }
-        new.courses[i].doneLessons += delta
+        new.courses[i].setDone(new.courses[i].doneLessons + delta, at: action.at)
         new.appliedPresses = Array((new.appliedPresses + [action.id]).suffix(AppSettings.appliedPressesLimit))
         settings = new
         onPressCounted(action)
@@ -552,19 +553,25 @@ import notify
             if connection == .notConnected {
                 accountAddress = nil
                 // Sin permiso no se conserva lo que se leyó con él.
-                onAccountForgotten()
-                if (isSampling ? realSnapshot : snapshot) != nil { forgetAccountData(); await env.reader.forgetCache() }
+                if !env.keepsWorkWithoutAccount { onAccountForgotten() }
+                if (isSampling ? realSnapshot : snapshot) != nil { forgetAccountData(keepingWork: env.keepsWorkWithoutAccount); await env.reader.forgetCache() }
                 if await !env.auth.retireForeignSession() {
-                    connectionError = "Google no ha confirmado la retirada del permiso anterior. Quítalo en myaccount.google.com/permissions."
+                    connectionError = env.mayRevoke ? "Google no ha confirmado la retirada del permiso anterior. Quítalo en myaccount.google.com/permissions."
+                        : "No he podido borrar el permiso anterior de este iPad. Prueba otra vez."
                 }
             } else {
                 accountAddress = await env.auth.accountAddress()
+                noteAccount()
             }
         } catch {
             // No saberlo no es lo mismo que no estar conectada: se vuelve a preguntar.
             connectionIsUnknown = true
             connectionError = Self.keychainProblem
         }
+    }
+
+    private func noteAccount() {
+        if env.keepsWorkWithoutAccount, let accountAddress { onAccountKnown(accountAddress) }
     }
 
     /// `keepingWork`: se queda lo decidido en la app.
@@ -581,6 +588,16 @@ import notify
     /// Guarda en el llavero las credenciales del archivo que descarga la persona de Google Cloud.
     func importClientFile(_ url: URL) throws {
         try env.auth.importClientFile(url)
+        clientChanged()
+    }
+
+    /// El iPad: el identificador pegado, o el que trae el traspaso.
+    func importClientID(_ text: String) throws {
+        try env.auth.importClientID(text)
+        clientChanged()
+    }
+
+    private func clientChanged() {
         hasClientFile = env.auth.hasClientFile
         connectionError = nil
         // Con otro cliente los permisos anteriores dejan de valer.
@@ -621,7 +638,8 @@ import notify
             connectionIsUnknown = false
             accountAddress = await env.auth.accountAddress()
             // Volver a dar permiso a la misma cuenta no borra lo decidido en la app.
-            if previousAddress == nil || previousAddress != accountAddress { onAccountForgotten() }
+            // Con el cuaderno traído de antes no vale mirar la dirección anterior: decide de quién es.
+            if env.keepsWorkWithoutAccount { noteAccount() } else if previousAddress == nil || previousAddress != accountAddress { onAccountForgotten() }
             recompute()
             await refresh()
         } catch {
@@ -687,11 +705,12 @@ import notify
         await env.reader.forgetCache()
         var message: String?
         do {
-            if try await !env.auth.disconnect() {
+            if try await !env.auth.disconnect(), env.mayRevoke {
                 message = "Google no ha confirmado la retirada. Quita el permiso en myaccount.google.com/permissions."
             }
         } catch {
-            message = "No he podido borrar el permiso del llavero. Quítalo en myaccount.google.com/permissions."
+            message = env.mayRevoke ? "No he podido borrar el permiso del llavero. Quítalo en myaccount.google.com/permissions."
+                : "No he podido borrar el permiso de este iPad. Prueba otra vez."
         }
         abandonReading()
         forgetAccountData()
@@ -703,6 +722,41 @@ import notify
 
     func cancelConnect() {
         connectTask?.cancel()
+    }
+
+    /// «He perdido el iPad»: retira el permiso de Google sin borrar nada de aquí. Nil si ha ido bien; si no, por qué.
+    func loseIPad() async -> String? {
+        let manual = "o quítalo en myaccount.google.com/permissions."
+        abandonReading()
+        connectTask?.cancel()
+        do {
+            guard try await env.auth.revokeKeepingAccount() else { return "Google no ha confirmado la retirada. Prueba otra vez, " + manual }
+        } catch GoogleError.needsReconnect {
+            // Sin cuenta no se mira otra vez: en el Mac eso olvida lo decidido.
+            if connection == .connected { await syncConnection(); recompute() }
+            return "Desde aquí no puedo: el Mac no está conectado a Google. Conéctalo y prueba otra vez, " + manual
+        } catch {
+            return "No he podido usar el llavero. Prueba otra vez, " + manual
+        }
+        await env.reader.forgetCache()
+        await syncConnection()
+        recompute()
+        settings.pad.sentAt = nil
+        settings.pad.sentKeys = []
+        return nil
+    }
+
+    /// Lo del disco ha cambiado por debajo (se ha traído lo de otro aparato).
+    func reloadStored() {
+        guard let store = env.store else { return }
+        let stored = store.loadSettings()
+        // Lo apuntado de una en una aquí ya no se puede restar encima de lo que ha llegado.
+        lessons = lessons.filter { id, _ in
+            stored.courses.first { $0.id == id }?.doneLessons == settings.courses.first { $0.id == id }?.doneLessons
+        }
+        settings = stored
+        recompute()
+        widgetsChanged()
     }
 
     func openGuide(_ section: GuideSection = .start) { onOpenGuide(section) }
@@ -743,7 +797,7 @@ import notify
         guard let i = settings.courses.firstIndex(where: { $0.id == id }),
               settings.courses[i].doneLessons < settings.courses[i].totalLessons else { return false }
         lessons[id, default: 0] += 1
-        settings.courses[i].doneLessons += 1
+        settings.courses[i].setDone(settings.courses[i].doneLessons + 1, at: env.now())
         return true
     }
 
@@ -751,7 +805,7 @@ import notify
         let count = lessons[id] ?? 0
         guard count > 0, let i = settings.courses.firstIndex(where: { $0.id == id }), settings.courses[i].doneLessons > 0 else { return false }
         lessons[id] = count - 1
-        settings.courses[i].doneLessons -= 1
+        settings.courses[i].setDone(settings.courses[i].doneLessons - 1, at: env.now())
         return true
     }
 
@@ -766,9 +820,9 @@ import notify
         lessons[id] = nil
         // En una sola escritura con el avance: tampoco al volver a abrir se restan desde el widget.
         var new = settings
-        let wasLocked = new.locked(of: id)
+        let wasLocked = new.locked(of: id), previous = new.courses[i]
         new.lock(new.appliedPresses, of: id)
-        new.courses[i].doneLessons = target
+        new.courses[i].setDone(target, at: env.now())
         settings = new
         return { [weak self] in
             // Solo si nadie ha tocado el avance desde entonces.
@@ -776,7 +830,7 @@ import notify
             lessons[id] = counted
             var new = settings
             new.lock(wasLocked, of: id)
-            new.courses[i].doneLessons = before
+            new.courses[i].setDone(before, at: env.now(), undoing: previous)
             settings = new
         }
     }
@@ -820,7 +874,7 @@ import notify
         case .sent: (title, detail) = ("Respuesta enviada", "Ya está en Enviados.")
         case .idle, .holding, .sending: return
         }
-        guard isLoaded, !isSampling, !isWindowInSight, settings.notchNotices, !isSilenced else { return }
+        guard isLoaded, !isSampling, !isSeen, settings.notchNotices, !isSilenced else { return }
         let now = env.now()
         var face = Notice.Face.down
         if case .sent = state { face = .happy }
@@ -837,9 +891,11 @@ import notify
                 await running.value
             }
             // Puede haberse abierto la ventana mientras tanto.
-            if noticeTask == nil, !isWindowInSight { present(notice) }
+            if noticeTask == nil, !isSeen { present(notice) }
         }
     }
+
+    private var isSeen: Bool { isWindowInSight && !env.isInBackground() }
 
     private func present(_ notice: Notice) {
         let generation = generation, shownAt = env.now()
@@ -858,8 +914,6 @@ import notify
             try? env.store?.saveShownNotices(shownNotices)
         }
     }
-
-    var atollStatus: AtollStatus { env.atollStatus() }
 
     /// Uno de prueba por donde toque. Lo pide la persona: sale también en silencio y no cuenta como avisado.
     func tryNotice() {
@@ -939,7 +993,9 @@ import notify
         var saved = settings
         if isSampling { saved.courses = realCourses }
         try? env.store?.save(saved)
+        #if os(macOS)
         watcher?.minimumHours = settings.greetingHours
+        #endif
         if settings.launchAtLogin != appliedLaunchAtLogin {
             appliedLaunchAtLogin = settings.launchAtLogin
             do { try env.setLoginItem(settings.launchAtLogin) }

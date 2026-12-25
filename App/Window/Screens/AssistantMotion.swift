@@ -1,6 +1,9 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 
+#if os(macOS)
 // El balanceo de las piedras. Lo mueve Core Animation, como en `SlowMotion.swift`: con `repeatForever` la app volvería a
 // dibujar en cada fotograma mientras la ventana estuviera a la vista.
 
@@ -57,14 +60,21 @@ final class DriftView: NSView {
     private func move() {
         layer?.removeAnimation(forKey: Self.key)
         guard isOn, window != nil else { return }
-        let animation = CABasicAnimation(keyPath: "transform.translation.y")
-        animation.fromValue = 0
-        animation.toValue = rise
-        animation.duration = period / 2
-        animation.autoreverses = true
-        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
-        layer?.add(animation, forKey: Self.key)
+        layer?.add(SlowAnimation.sway(rise: rise, period: period), forKey: Self.key)
     }
 }
+#else
+
+/// Sube `rise` puntos y vuelve, sin fin. Lo de dentro solo se ve.
+struct Drift<Content: View>: View {
+    var isOn: Bool
+    var rise = 4.0
+    var period = 8.0
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        LayerMotion(path: "transform.translation.y", isOn: isOn, measures: [rise, period], animation: { SlowAnimation.sway(rise: rise, period: period) }, content: content)
+            .allowsHitTesting(false)
+    }
+}
+#endif

@@ -76,11 +76,12 @@ public struct WeatherToday: Sendable, Equatable {
         var sky: Sky?
         var isLikely = false
     }
-    struct Spell: Equatable {
-        var sky: Sky
-        var start: Int
-        var end: Int
-        var isLikely: Bool
+    /// Un rato seguido de lluvia, nieve, tormenta o niebla, en minutos.
+    public struct Spell: Sendable, Equatable {
+        public var sky: Sky
+        public var start: Int
+        public var end: Int
+        public var isLikely: Bool
     }
 
     /// El minuto de ahora y de la lectura que manda sobre él.
@@ -100,6 +101,8 @@ public struct WeatherToday: Sendable, Equatable {
     var timeZone: TimeZone
     /// Una por hora desde medianoche.
     var slots: [Int: Slot]
+    /// La noche que toca: la que se está pasando o, de día, la que viene. Nil donde el sol no sale o no se pone.
+    public var night: WeatherNight?
 
     /// Hasta dónde se puede mover el sol.
     public var first: Int { min(Int((Double(sunrise) / 5).rounded(.up)) * 5, now) }
@@ -131,7 +134,12 @@ public struct WeatherToday: Sendable, Equatable {
         return straight.addingTimeInterval(TimeInterval(timeZone.secondsFromGMT(for: dayStart) - timeZone.secondsFromGMT(for: straight)))
     }
 
-    var spells: [Spell] {
+    /// Los tramos en los que cae algo: lo que se pinta de azul.
+    public var rainSpells: [Spell] { spells.filter(\.sky.isWet) }
+
+    public var spells: [Spell] { Self.spells(slots) }
+
+    private static func spells(_ slots: [Int: Slot]) -> [Spell] {
         var out: [Spell] = []
         for h in slots.keys.sorted() {
             guard let s = slots[h], let sky = s.sky, sky.isWet || sky == .fog else { continue }
@@ -260,6 +268,21 @@ public struct WeatherToday: Sendable, Equatable {
 
     // MARK: Construir
 
+    /// El tramo de una hora, con su fila y la siguiente.
+    static func slot(_ here: HourForecast?, _ after: HourForecast?) -> Slot? {
+        guard here != nil || after != nil else { return nil }
+        // Lluvia, nieve y tormenta hablan de la hora que acaba: la que empieza aquí la cuenta la fila siguiente.
+        var sky = here?.sky
+        var likely = false
+        if let after, after.sky?.isWet == true {
+            sky = DayWeather.wetSky(after) ?? .cloudy
+            likely = (after.rainProbability ?? 0) >= DayWeather.likelyProbability
+        } else if sky?.isWet == true {
+            sky = after?.sky ?? (here.flatMap(DayWeather.wetSky) == nil ? .cloudy : sky)
+        }
+        return Slot(temperature: here?.temperature, sky: sky, isLikely: likely)
+    }
+
     /// `reserved`: los ratos guardados hoy para las tareas.
     public init(forecast: Forecast, events: [DayEvent], reserved: [WeatherPlan] = [], now: Date) {
         let calendar = forecast.place.calendar
@@ -281,20 +304,7 @@ public struct WeatherToday: Sendable, Equatable {
             if m >= 120, let before, h.time.timeIntervalSince(before.time) == 3600, m - minute(before.time) == 120 { rows[m / 60 - 1] = h }
         }
         var slots: [Int: Slot] = [:]
-        for hour in 0..<24 {
-            let here = rows[hour], after = rows[hour + 1]
-            guard here != nil || after != nil else { continue }
-            // Lluvia, nieve y tormenta hablan de la hora que acaba: la que empieza aquí la cuenta la fila siguiente.
-            var sky = here?.sky
-            var likely = false
-            if let after, after.sky?.isWet == true {
-                sky = DayWeather.wetSky(after) ?? .cloudy
-                likely = (after.rainProbability ?? 0) >= DayWeather.likelyProbability
-            } else if sky?.isWet == true {
-                sky = after?.sky ?? (here.flatMap(DayWeather.wetSky) == nil ? .cloudy : sky)
-            }
-            slots[hour] = Slot(temperature: here?.temperature, sky: sky, isLikely: likely)
-        }
+        for hour in 0..<24 { slots[hour] = Self.slot(rows[hour], rows[hour + 1]) }
         self.slots = slots
         self.dayStart = start
         timeZone = calendar.timeZone
@@ -322,6 +332,7 @@ public struct WeatherToday: Sendable, Equatable {
             .filter { $0.end > 0 && $0.start < 24 * 60 }
             .map { var p = $0; p.start = max(p.start, 0); p.end = min(p.end, 24 * 60); return p }
         plans = (plans + reserved.filter { $0.end > $0.start }).sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+        night = hasSunTimes ? Self.night(forecast, now: now, today: (self.now, sunrise, sunset), minute: minute) : nil
     }
 }
 

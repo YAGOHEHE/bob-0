@@ -632,7 +632,7 @@ private struct SlowKeys: AIKeyStoring {
             phone.app.applyWidgetPresses()
             if fromSettings {
                 var edited = phone.app.settings.courses[0]
-                edited.doneLessons = 20
+                edited.setDone(20, at: .distantPast)
                 phone.app.settings.update(edited)
             } else {
                 _ = try #require(phone.app.setLessonsDone(plan.id, 20))

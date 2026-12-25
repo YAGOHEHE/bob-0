@@ -84,7 +84,7 @@ import Testing
             #expect(asked([long, Course(name: other, totalLessons: 3)]) == "¿Cuánto me falta de Formación: Huertos, Abonos, Semillas y Riego?", "\(other)")
         }
         var finished = long
-        finished.doneLessons = 10
+        finished.setDone(10, at: .distantPast)
         let done = maker.answer(.course(finished.id), input(snap(), h("13:00"), courses: [finished]))
         #expect(done.detail == "Las 10 lecciones de Formación.")
         var empty = long

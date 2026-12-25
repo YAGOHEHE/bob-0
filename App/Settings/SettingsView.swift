@@ -27,6 +27,10 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        // El iPad tiene sus propios Ajustes: de estos solo usa los cursos. «Cuentas» habla del Mac y manda a retirar el permiso.
+        CourseSettings(model: model, calendar: calendar, selection: $selection)
+        #else
         TabView(selection: $tab) {
             GeneralSettings(model: model)
                 .tabItem { Label("General", systemImage: "gearshape") }.tag(SettingsTab.general)
@@ -43,11 +47,17 @@ struct SettingsView: View {
         }
         .padding(.top, 8)
         .frame(width: Self.size.width, height: Self.size.height)
+        #endif
     }
 }
 
 private struct GeneralSettings: View {
     @Bindable var model: AppModel
+    #if os(macOS)
+    static let device = "Mac"
+    #else
+    static let device = "iPad"
+    #endif
     var body: some View {
         Form {
             Section {
@@ -64,12 +74,14 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
             } footer: {
-                Text("Automático sigue a tu Mac: Color en oscuro y Claro en claro.").foregroundStyle(Palette.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Automático sigue a tu \(Self.device): Color en oscuro y Claro en claro.").foregroundStyle(Palette.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
+            #if os(macOS)
             Section {
                 Toggle("Abrir al iniciar sesión", isOn: $model.settings.launchAtLogin).accessibilityLabel("Abrir al iniciar sesión")
             }
             MascotSettings(model: model)
+            #endif
         }
         .formStyle(.grouped)
     }
@@ -135,6 +147,7 @@ private struct NoticeSettings: View {
                 .disabled(!model.settings.greetsOnReturn)
                 .accessibilityValue(hoursText(model.settings.greetingHours))
             }
+            #if os(macOS)
             Section {
                 Toggle("Avisos en la muesca", isOn: $model.settings.notchNotices).accessibilityLabel("Avisos en la muesca")
                 // El saludo sale por el mismo sitio: se elige también con los avisos apagados.
@@ -155,6 +168,7 @@ private struct NoticeSettings: View {
                     }
                 }
             }
+            #endif
             Section("Horas de silencio") {
                 Toggle("No avisar a ciertas horas", isOn: quiet).accessibilityLabel("No avisar a ciertas horas")
                 if quiet.wrappedValue {
@@ -179,6 +193,7 @@ private struct NoticeSettings: View {
         .environment(\.locale, Locale(identifier: "es_ES"))
     }
 
+    #if os(macOS)
     private var outletNote: String {
         if model.settings.noticeOutlet == .own { return "En una pantalla sin muesca salen pegados arriba, en el centro." }
         switch model.atollStatus {
@@ -189,6 +204,7 @@ private struct NoticeSettings: View {
         case .blocked: return "Atoll no deja avisar a \(AppName.text): actívalo en los ajustes de Atoll, en el apartado de extensiones, donde sale como \(Bundle.main.bundleIdentifier ?? "local.nimbus.app"). Después pulsa «Enseñar uno de prueba»; mientras tanto salen sin él."
         }
     }
+    #endif
 
     private var muteButton: some View {
         LabeledContent("Ahora mismo") { Button("Silenciar 1 hora") { model.mute(for: 60) } }
@@ -207,6 +223,13 @@ private struct AccountSettings: View {
     @State private var confirmsErase = false
 
     private var isSample: Bool { model.snapshot?.isSample == true }
+    private var warnsAboutIPad: Bool {
+        #if os(macOS)
+        model.settings.pad.sentAt != nil
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         Form {
@@ -240,6 +263,9 @@ private struct AccountSettings: View {
                     }
                 }
             }
+            #if os(macOS)
+            IPadSection(model: model, calendar: calendar)
+            #endif
             if !isSample && model.connection != .notConnected {
                 Section {
                     ForEach([Source.calendar, .classroom, .gmail], id: \.self) { source in
@@ -271,7 +297,13 @@ private struct AccountSettings: View {
             do { try model.importClientFile(url); fileError = nil }
             catch { fileError = (error as? LocalizedError)?.errorDescription ?? "No he podido leer ese archivo." }
         }
-        .confirmationDialog("¿Desconectar Google y borrar lo leído?", isPresented: $confirmsErase) {
+        #if os(macOS)
+        // Con las cosas en un iPad, desconectar lo desconecta también: se dice antes.
+        .sheet(isPresented: Binding(get: { confirmsErase && model.settings.pad.sentAt != nil }, set: { confirmsErase = $0 })) {
+            DisconnectWarning(disconnect: { confirmsErase = false; Task { await model.disconnect() } }, cancel: { confirmsErase = false })
+        }
+        #endif
+        .confirmationDialog("¿Desconectar Google y borrar lo leído?", isPresented: Binding(get: { confirmsErase && !warnsAboutIPad }, set: { confirmsErase = $0 })) {
             Button("Desconectar y borrar", role: .destructive) { Task { await model.disconnect() } }
             Button("Cancelar", role: .cancel) {}
         } message: {
@@ -325,7 +357,25 @@ private struct AccountSettings: View {
     }
 }
 
+/// Los de añadir, quitar y ordenar: en el iPad, con sitio para el dedo.
+private struct ListButtonSize: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.frame(width: 14, height: 14)
+        #else
+        content.frame(width: 44, height: 44).contentShape(Rectangle())
+        #endif
+    }
+}
+
 private struct CourseSettings: View {
+    #if !os(macOS)
+    /// Lo que crece la letra del sistema: 20 con la de siempre.
+    @ScaledMetric(relativeTo: .body) private var rowText: CGFloat = 20
+    private var numberWidth: CGFloat { rowText * 3 }
+    #else
+    private let numberWidth: CGFloat = 60
+    #endif
     @Bindable var model: AppModel
     var calendar: Calendar
     @Binding var selection: Course.ID?
@@ -360,44 +410,66 @@ private struct CourseSettings: View {
                     }
                     .onMove { model.settings.courses.move(fromOffsets: $0, toOffset: $1) }
                 }
+                #if os(macOS)
                 .listStyle(.bordered(alternatesRowBackgrounds: true))
                 .frame(height: 130)
+                #else
+                // Filas de 44, y más con letra grande: con el alto del Mac se veían dos cursos y medio.
+                .contentMargins(.vertical, 8, for: .scrollContent)
+                // Con el teclado en apaisado se encoge: con seis cursos tapaba el nombre que se está escribiendo.
+                .frame(minHeight: 60, maxHeight: min(CGFloat(min(max(courses.count, 2), 6)) * (24 + rowText) + 16, 360))
+                #endif
                 .overlay { if courses.isEmpty { Text("Ningún curso todavía").foregroundStyle(Palette.secondary) } }
+                #if os(macOS)
                 .onDeleteCommand { if index != nil { confirmsDelete = true } }
+                #endif
                 .accessibilityLabel("Cursos, en el orden en que salen")
 
                 HStack(spacing: 6) {
-                    Button { add() } label: { Image(systemName: "plus").frame(width: 14, height: 14) }
+                    Button { add() } label: { Image(systemName: "plus").modifier(ListButtonSize()) }
                         .accessibilityLabel("Añadir curso").help("Añadir curso")
-                    Button { confirmsDelete = true } label: { Image(systemName: "minus").frame(width: 14, height: 14) }
+                    Button { confirmsDelete = true } label: { Image(systemName: "minus").modifier(ListButtonSize()) }
                         .disabled(index == nil).accessibilityLabel("Quitar curso").help("Quitar curso")
                     Spacer()
-                    Button { selection.map { move($0, by: -1) } } label: { Image(systemName: "chevron.up").frame(width: 14, height: 14) }
+                    Button { selection.map { move($0, by: -1) } } label: { Image(systemName: "chevron.up").modifier(ListButtonSize()) }
                         .disabled(index == nil || index == 0)
                         .keyboardShortcut(.upArrow, modifiers: .command)
                         .accessibilityLabel("Subir curso").help("Subir curso")
-                    Button { selection.map { move($0, by: 1) } } label: { Image(systemName: "chevron.down").frame(width: 14, height: 14) }
+                    Button { selection.map { move($0, by: 1) } } label: { Image(systemName: "chevron.down").modifier(ListButtonSize()) }
                         .disabled(index == nil || index == courses.count - 1)
                         .keyboardShortcut(.downArrow, modifiers: .command)
                         .accessibilityLabel("Bajar curso").help("Bajar curso")
                 }
             }
             .padding(.horizontal, 20).padding(.top, 12)
+            #if !os(macOS)
+            .layoutPriority(1)
+            #endif
 
             if let i = index {
                 editor(courses[i])
+                    #if !os(macOS)
+                    .frame(minHeight: 110)
+                    #endif
             } else {
                 Text(courses.isEmpty ? "Añade los cursos que haces por tu cuenta. El avance lo apuntas tú." : "Elige un curso para cambiarlo.")
                     .foregroundStyle(Palette.secondary).multilineTextAlignment(.center)
                     .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .confirmationDialog(isPlanSelected ? "¿Quitar este plan?" : "¿Quitar este curso?", isPresented: $confirmsDelete) {
-            Button("Quitar", role: .destructive) { remove() }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text(SettingsView.lost(isPlan: isPlanSelected))
-        }
+        #if os(macOS)
+        .confirmationDialog(deleteTitle, isPresented: $confirmsDelete) { deleteButtons } message: { Text(SettingsView.lost(isPlan: isPlanSelected)) }
+        #else
+        // Colgada de una vista que llena la hoja, la pregunta del Mac saldría fuera y no se vería.
+        .alert(deleteTitle, isPresented: $confirmsDelete) { deleteButtons } message: { Text(SettingsView.lost(isPlan: isPlanSelected)) }
+        #endif
+    }
+
+    private var deleteTitle: String { isPlanSelected ? "¿Quitar este plan?" : "¿Quitar este curso?" }
+
+    @ViewBuilder private var deleteButtons: some View {
+        Button("Quitar", role: .destructive) { remove() }
+        Button("Cancelar", role: .cancel) {}
     }
 
     private var isPlanSelected: Bool { index.map { courses[$0].isPlan } == true }
@@ -420,7 +492,7 @@ private struct CourseSettings: View {
                     number("Lecciones", value: c.totalLessons, range: 0...2000)
                         .focused($isFillingLessons)
                 }
-                number("Hechas", value: c.doneLessons, range: 0...max(0, course.totalLessons))
+                number("Hechas", value: done(c), range: 0...max(0, course.totalLessons))
                 number("Minutos por \(course.isPlan ? "sesión" : "lección")", value: c.minutesPerLesson, range: 5...600, step: 5)
                 if !course.isPlan && (course.partOf != nil || courses.contains(where: \.isPlan)) {
                     Picker("Dentro de", selection: parent(c)) {
@@ -455,11 +527,20 @@ private struct CourseSettings: View {
         }
     }
 
+    private func done(_ course: Binding<Course>) -> Binding<Int> {
+        Binding(get: { course.wrappedValue.doneLessons },
+                set: { done in
+                    var new = course.wrappedValue
+                    new.setDone(done, at: model.environment.now())
+                    course.wrappedValue = new
+                })
+    }
+
     private func number(_ title: String, value: Binding<Int>, range: ClosedRange<Int>, step: Int = 1) -> some View {
         let clamped = Binding(get: { value.wrappedValue }, set: { value.wrappedValue = min(range.upperBound, max(range.lowerBound, $0)) })
         return LabeledContent(title) {
             HStack(spacing: 4) {
-                TextField(title, value: clamped, format: .number.grouping(.never)).labelsHidden().multilineTextAlignment(.trailing).frame(width: 60)
+                TextField(title, value: clamped, format: .number.grouping(.never)).labelsHidden().multilineTextAlignment(.trailing).frame(width: numberWidth)
                 Stepper(title, value: clamped, in: range, step: step).labelsHidden()
             }
         }
@@ -470,7 +551,8 @@ private struct CourseSettings: View {
         Binding(get: { model.settings.courses.first { $0.id == course.id } ?? course },
                 set: { new in
                     var new = new
-                    new.doneLessons = min(new.doneLessons, max(0, new.totalLessons))
+                    // Recortar porque hay menos lecciones no es corregir el avance.
+                    new.setDone(min(new.doneLessons, max(0, new.totalLessons)), at: model.environment.now(), byHand: false)
                     model.settings.update(new)
                 })
     }

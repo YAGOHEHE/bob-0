@@ -1,6 +1,17 @@
 import NimbusCore
 import SwiftUI
 
+/// En qué aparato se dibuja. En el iPad el sistema enseña el widget algo encogido (se hace a 155 y se ve a 136) y se toca
+/// con el dedo: tiene sus composiciones, en `WidgetLayout+Pad`.
+enum WidgetMetrics {
+    case mac, pad
+    #if os(macOS)
+    static let current = WidgetMetrics.mac
+    #else
+    static let current = WidgetMetrics.pad
+    #endif
+}
+
 /// Las doce composiciones. Las medidas son las del catálogo (`estilo.css`, 170 y 364 de alto) y salen multiplicadas
 /// por la escala del widget; el ancho, el que haya.
 struct WidgetLayout {
@@ -11,20 +22,29 @@ struct WidgetLayout {
     let state: WidgetState
     let style: WidgetStyle
     let size: CGSize
-    /// Puntos por unidad del catálogo.
-    private let unit: CGFloat
-    private let width: CGFloat, height: CGFloat
+    let metrics: WidgetMetrics
+    /// Puntos por unidad del catálogo. En el iPad, por punto de los que se ven en pantalla.
+    let unit: CGFloat
+    let width: CGFloat, height: CGFloat
 
-    init(_ state: WidgetState, style: WidgetStyle, size: CGSize? = nil) {
+    init(_ state: WidgetState, style: WidgetStyle, size: CGSize? = nil, metrics: WidgetMetrics = .current) {
+        var state = state
+        // Un ejemplo no es de ninguna hora, y en el iPad no hay sitio para decir las dos cosas.
+        if metrics == .pad, state.isSample { state.read = nil }
         self.state = state
         self.style = style
         let shape = WidgetShape.of(state.kind)
-        let size = size ?? shape.size
+        let size = size ?? (metrics == .pad ? shape.padSize : shape.size)
         self.size = size
-        unit = shape == .large ? size.width / 364 : size.height / 170
+        self.metrics = metrics
+        unit = metrics == .pad ? (shape == .large ? size.width / 300 : size.height / 136) : (shape == .large ? size.width / 364 : size.height / 170)
         width = size.width / unit
         height = size.height / unit
 
+        if metrics == .pad {
+            layoutPad()
+            return
+        }
         switch state.content {
         case .say(let say): layoutSay(say)
         case .next(let event): layoutNext(event)
@@ -45,31 +65,31 @@ struct WidgetLayout {
 
     // MARK: Piezas
 
-    private func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * unit, y: y * unit, width: w * unit, height: h * unit) }
+    func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * unit, y: y * unit, width: w * unit, height: h * unit) }
 
-    /// La letra nunca baja de 12 puntos.
-    private func points(_ size: CGFloat) -> CGFloat { max(12, size * unit) }
+    /// La letra nunca baja de 12 puntos; en el iPad, de 14 de los que se ven.
+    func points(_ size: CGFloat) -> CGFloat { max(metrics == .pad ? 14 * unit : 12, size * unit) }
 
     /// Un texto partido para ese ancho, todavía sin colocar. `floor` en unidades del catálogo.
-    private func label(_ text: String, _ size: CGFloat, _ weight: Double, width limit: CGFloat, lines: Int = 1, floor: CGFloat? = nil,
+    func label(_ text: String, _ size: CGFloat, _ weight: Double, width limit: CGFloat, lines: Int = 1, floor: CGFloat? = nil,
                        tracking: CGFloat = 0, lineHeight: CGFloat = 1.25, ink: Color, under: [Color]) -> WidgetLabel {
-        let fit = WidgetFit.fit(text, size: points(size), floor: floor.map(points), lines: lines, weight: weight, width: limit * unit, tracking: tracking)
+        let fit = WidgetFit.fit(text, size: points(size), floor: floor.map(points) ?? (metrics == .pad ? points(size * 0.8) : nil), lines: lines, weight: weight, width: limit * unit, tracking: tracking)
         return WidgetLabel(lines: fit.lines, size: fit.size, weight: weight, tracking: tracking, lineHeight: lineHeight, ink: ink, under: under, isCut: fit.isCut)
     }
 
-    private func title(_ text: String, _ size: CGFloat = 20, width limit: CGFloat, lines: Int = 2, ink: Color, under: [Color], floor: CGFloat? = nil) -> WidgetLabel {
+    func title(_ text: String, _ size: CGFloat = 20, width limit: CGFloat, lines: Int = 2, ink: Color, under: [Color], floor: CGFloat? = nil) -> WidgetLabel {
         label(text, size, style.titleWeight, width: limit, lines: lines, floor: floor, tracking: -0.022, lineHeight: 1.08, ink: ink, under: under)
     }
 
     /// Una hora o una cifra: encoge lo que haga falta, pero entera.
-    private func number(_ text: String, _ size: CGFloat, width limit: CGFloat, ink: Color, under: [Color]) -> WidgetLabel {
+    func number(_ text: String, _ size: CGFloat, width limit: CGFloat, ink: Color, under: [Color]) -> WidgetLabel {
         let fitted = WidgetFit.whole(text, size: size * unit, weight: style.numberWeight, width: limit * unit, tracking: -0.045)
         return WidgetLabel(lines: [text], size: fitted, weight: style.numberWeight, tracking: -0.045, lineHeight: 0.9, ink: ink, under: under, isAccent: true)
     }
 
     /// Coloca el texto con su esquina de arriba a la izquierda (o el centro, o la derecha, según `align`) y devuelve dónde ha quedado.
     @discardableResult
-    private mutating func put(_ label: WidgetLabel, x: CGFloat, y: CGFloat, align: HorizontalAlignment = .leading, into list: inout [WidgetMark]) -> CGRect {
+    mutating func put(_ label: WidgetLabel, x: CGFloat, y: CGFloat, align: HorizontalAlignment = .leading, into list: inout [WidgetMark]) -> CGRect {
         var label = label
         let w = label.width.rounded(.up)
         let left = x * unit - (align == .center ? w / 2 : align == .trailing ? w : 0)
@@ -80,30 +100,30 @@ struct WidgetLayout {
     }
 
     @discardableResult
-    private mutating func put(_ label: WidgetLabel, x: CGFloat, y: CGFloat, align: HorizontalAlignment = .leading) -> CGRect {
+    mutating func put(_ label: WidgetLabel, x: CGFloat, y: CGFloat, align: HorizontalAlignment = .leading) -> CGRect {
         var list = marks
         let frame = put(label, x: x, y: y, align: align, into: &list)
         marks = list
         return frame
     }
 
-    private func units(_ label: WidgetLabel) -> CGFloat { label.height / unit }
+    func units(_ label: WidgetLabel) -> CGFloat { label.height / unit }
 
     /// Los ojos solos, con su borde izquierdo, su borde de arriba y el diámetro.
-    private mutating func eyes(left: CGFloat, top: CGFloat, size e: CGFloat, face: WidgetFace = .open) {
+    mutating func eyes(left: CGFloat, top: CGFloat, size e: CGFloat, face: WidgetFace = .open) {
         marks.append(.head(WidgetHead(box: rect(left, top, 2.38 * e, 1.07 * e), hasBody: false, face: face)))
     }
 
-    private var ground: [Color] { style.muted ? [] : style.ground }
+    var ground: [Color] { style.muted ? [] : style.ground }
 
-    private func paint(_ tone: Tone) -> WidgetFill {
+    func paint(_ tone: Tone) -> WidgetFill {
         if style.muted { return .solid(style.block) }
         let p = style.theme.paint(tone)
         return WidgetFill(stops: [.init(color: p.top, location: 0), .init(color: p.middle, location: 0.58), .init(color: p.bottom, location: 1)],
                           angle: style.theme.tilt, sheen: style.theme.isLight ? style.theme.sheen : nil)
     }
 
-    private var cue: WidgetFill {
+    var cue: WidgetFill {
         // Apagado, el mismo oscuro translúcido de la cabeza.
         if style.muted { return .solid(WidgetStyle.rgb(0x18202c, 0.42)) }
         // `cueL -40 %, cue 60 %`: en el borde ya va un 40 % del camino.
@@ -111,19 +131,19 @@ struct WidgetLayout {
         return WidgetFill(stops: [.init(color: top, location: 0), .init(color: bottom, location: 0.6), .init(color: bottom, location: 1)], angle: style.theme.tilt)
     }
 
-    private func mix(_ a: UInt32, _ b: UInt32, _ k: Double) -> Color {
+    func mix(_ a: UInt32, _ b: UInt32, _ k: Double) -> Color {
         func part(_ shift: UInt32) -> Double { (Double(a >> shift & 255) * (1 - k) + Double(b >> shift & 255) * k) / 255 }
         return Color(.sRGB, red: part(16), green: part(8), blue: part(0))
     }
 
     /// Fondo del widget de un color, y con qué se escribe encima.
-    private mutating func tinted(_ tone: Tone) -> (ink: Color, under: [Color]) {
+    mutating func tinted(_ tone: Tone) -> (ink: Color, under: [Color]) {
         let fill = paint(tone)
         backdrop = .fill(fill)
         return (style.ink(tone), style.muted ? [] : fill.colors)
     }
 
-    private var footnoteRoom: CGFloat { state.read == nil ? 0 : 17 }
+    var footnoteRoom: CGFloat { state.read == nil ? 0 : 17 }
 
     /// El renglón menor que se añade abajo cuando lo leído ya tiene un rato.
     private mutating func footnote(ink: Color, under: [Color], x: CGFloat = 16) {
@@ -216,9 +236,10 @@ struct WidgetLayout {
     }
 
     /// La cifra enorme con la unidad pequeña al lado, en la misma línea base. Sin unidad, una palabra.
-    private mutating func bigNumber(_ value: String, unit name: String?, size base: CGFloat, ink: Color, under: [Color]) {
+    mutating func bigNumber(_ value: String, unit name: String?, size base: CGFloat, ink: Color, under: [Color], top: CGFloat? = nil) {
+        let numberTop = top ?? self.numberTop
         guard let name else {
-            let word = number(value, base == 78 && value.allSatisfy(\.isNumber) ? 78 : 64, width: width - 28, ink: ink, under: under)
+            let word = number(value, metrics == .pad ? base : base == 78 && value.allSatisfy(\.isNumber) ? 78 : 64, width: width - 28, ink: ink, under: under)
             put(word, x: 16 - 0.035 * 64, y: numberTop)
             return
         }

@@ -1,6 +1,10 @@
-import AppKit
 import NimbusCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Los colores de los ajustes y la guía, en claro y oscuro. Los de la ventana están en `Theme`.
 enum Palette {
@@ -11,10 +15,17 @@ enum Palette {
     static let warning = dynamic(0xB4450F, 0xFF9A66)
 
     private static func dynamic(_ light: Int, _ dark: Int) -> Color {
-        Color(nsColor: NSColor(name: nil) { a in
+        #if os(macOS)
+        return Color(nsColor: NSColor(name: nil) { a in
             let v = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
         })
+        #else
+        return Color(uiColor: UIColor { traits in
+            let v = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        })
+        #endif
     }
 }
 

@@ -7,7 +7,7 @@ import PackageDescription
 let package = Package(
     name: "NimbusKit",
     defaultLocalization: "es",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "NimbusCore", targets: ["NimbusCore"]),
         .library(name: "NimbusGoogle", targets: ["NimbusGoogle"]),

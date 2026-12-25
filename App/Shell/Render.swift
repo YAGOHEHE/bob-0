@@ -10,8 +10,8 @@ import SwiftUI
         cases += NotchRenderCases.all() + WidgetRenderCases.all() + StatusRenderCases.all() + WeatherRenderCases.all()
         cases += WindowRenderCases.all() + PersonaRenderCases.all() + SkyRenderCases.all() + WeekRenderCases.all()
         cases += CoursesRenderCases.all() + PlanRenderCases.all() + StartRenderCases.all() + AssistantRenderCases.all()
-        cases += WeatherScreenRenderCases.all() + ToastRenderCases.all()
-        cases += MascotRenderCases.all()
+        cases += WeatherScreenRenderCases.all() + ToastRenderCases.all() + TransferRenderCases.all()
+        cases += MascotRenderCases.all() + TallRenderCases.all()
         cases = cases.filter { $0.name.hasPrefix(prefix) }
         for item in cases { try draw(item.view, name: item.name, into: folder) }
         print("\(cases.count) imágenes en \(folder.path)")

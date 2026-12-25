@@ -25,6 +25,12 @@ struct StartState: Equatable {
     var primary: StartAction?
     var secondary: StartAction?
 
+    #if os(macOS)
+    private static let device = "Mac"
+    #else
+    private static let device = "iPad"
+    #endif
+
     /// El personaje piensa mientras se espera algo.
     var isWaiting: Bool { kind == .checking || kind == .connecting || kind == .reading }
 
@@ -66,7 +72,7 @@ struct StartState: Equatable {
         }
         // Enviar pide su permiso aparte, la primera vez que se pulsa «Enviar».
         return StartState(kind: .ready, title: hello,
-                          detail: "Te digo qué te necesita hoy. Para eso leo tu calendario, Classroom y Gmail, y lo guardo solo en este Mac.",
+                          detail: "Te digo qué te necesita hoy. Para eso leo tu calendario, Classroom y Gmail, y lo guardo solo en este \(device).",
                           primary: .connect)
     }
 }

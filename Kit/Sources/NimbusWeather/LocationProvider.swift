@@ -13,12 +13,20 @@ public enum LocationError: String, Error, Codable, Sendable, Equatable, Localize
     case timeout
     case unavailable
 
+    private var device: String {
+        #if os(iOS)
+        "iPad"
+        #else
+        "Mac"
+        #endif
+    }
+
     public var errorDescription: String? {
         switch self {
         case .notAsked: "Falta tu permiso para usar la ubicación."
         case .denied: "\(AppName.text) no tiene permiso para usar la ubicación."
-        case .servicesOff: "La localización está apagada en este Mac."
-        case .timeout: "El Mac tarda demasiado en encontrar tu ubicación."
+        case .servicesOff: "La localización está apagada en este \(device)."
+        case .timeout: "El \(device) tarda demasiado en encontrar tu ubicación."
         case .unavailable: "No he podido encontrar tu ubicación."
         }
     }

@@ -14,6 +14,8 @@ public struct APIKey: Sendable, Equatable, CustomStringConvertible, CustomDebugS
 
     /// De una suscripción de MiniMax: las preguntas gastan la cuota del plan y no se cobran una a una.
     public var isPlanKey: Bool { value.hasPrefix("sk-cp-") }
+    /// La clave entera, solo para llevarla de un aparato a otro. No se enseña ni se apunta en ningún sitio.
+    public var secret: String { value }
     public var masked: String { "••••" + value.suffix(4) }
     public var description: String { masked }
     public var debugDescription: String { masked }
@@ -37,7 +39,14 @@ public struct SystemAIKeys: AIKeyStoring {
         let login: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: provider.rawValue]
+        #if os(iOS)
+        // En el iPad solo hay un llavero, y el grupo se dice siempre: el que leen los widgets no es este.
+        let group = Bundle.main.object(forInfoDictionaryKey: "KeychainGroup") as? String ?? "sin-grupo"
+        let own = login.merging([kSecAttrAccessGroup as String: group]) { $1 }
+        return (own, own)
+        #else
         return (login.merging([kSecUseDataProtectionKeychain as String: true]) { $1 }, login)
+        #endif
     }
 
     public func key(for provider: AIProvider) throws -> APIKey? {

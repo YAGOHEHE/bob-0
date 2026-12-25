@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hace las etiquetas y el botón de descarga del README, con las letras convertidas en trazos.
 
-    python3 scripts/etiquetas.py 0.1.1      (necesita fontTools)
+    python3 scripts/etiquetas.py 0.2.0      (necesita fontTools)
 """
 import math
 import re
@@ -123,7 +123,7 @@ FINA, GRUESA = letra(560), letra(730)
 DESTINO.mkdir(parents=True, exist_ok=True)
 etiqueta("licencia.svg", "licencia", "no comercial", AMARILLO)
 etiqueta("version.svg", "versión", sys.argv[1], AMARILLO)
-etiqueta("plataforma.svg", "macOS", "15+", CREMA)
+etiqueta("plataforma.svg", "para", "Mac y iPad", CREMA)
 etiqueta("precio.svg", "precio", "gratis", AMARILLO)
 etiqueta("idioma.svg", "idioma", "español", AMARILLO)
 boton()

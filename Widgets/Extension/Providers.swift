@@ -1,4 +1,3 @@
-import AppKit
 import NimbusCore
 import WidgetKit
 
@@ -6,7 +5,7 @@ struct DeckEntry: TimelineEntry {
     let date: Date
     let kind: WidgetKind
     var deck: WidgetDeck?
-    var photo: NSImage?
+    var photo: WidgetPhoto?
     var choice = WidgetChoice()
     var press: LessonPress?
 }
@@ -37,7 +36,7 @@ enum DeckTimeline {
         if kind == .course, let press = entry(kind, deck: deck, at: now, choice: choice, folder: folder).press { extra = [press.at.addingTimeInterval(LessonPress.undoWindow)] }
         let schedule = WidgetTicks.schedule(for: kind, deck: deck, now: now, calendar: .current, extra: extra)
         // La foto se repite de una entrada a otra: se lee una vez.
-        var photos: [String: NSImage] = [:]
+        var photos: [String: WidgetPhoto] = [:]
         let entries = schedule.dates.map { date in
             var next = entry(kind, deck: deck, at: date, choice: choice, folder: nil)
             if kind == .weather, case .sky(let sky) = deck?.weather.value(at: date), let name = sky.image {

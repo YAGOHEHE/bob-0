@@ -1,9 +1,19 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
+
+#if os(macOS)
+private typealias PlatformFont = NSFont
+#else
+private typealias PlatformFont = UIFont
+#endif
 import CoreText
 import NimbusCore
 import SwiftUI
 
-/// Las dos apariencias: Color (la de tus láminas 1 y 2) y Claro (la 3). (Contrato: los nombres no cambian; los valores los pone la rama `aspecto`.)
+/// Las dos apariencias: Color y Claro.
 /// Los valores salen de `base.css` del prototipo.
 struct Theme: Equatable {
     struct Paint: Equatable {
@@ -157,9 +167,9 @@ enum AppFont {
 
     /// Sin el archivo, la redondeada del sistema.
     private static func fallback(_ key: Key) -> CTFont {
-        let weight: NSFont.Weight = key.weight < 450 ? .regular : key.weight < 550 ? .medium : key.weight < 650 ? .semibold : key.weight < 750 ? .bold : .heavy
-        let system = NSFont.systemFont(ofSize: key.size, weight: weight)
-        let rounded = system.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: key.size) }
+        let weight: PlatformFont.Weight = key.weight < 450 ? .regular : key.weight < 550 ? .medium : key.weight < 650 ? .semibold : key.weight < 750 ? .bold : .heavy
+        let system = PlatformFont.systemFont(ofSize: key.size, weight: weight)
+        let rounded = system.fontDescriptor.withDesign(.rounded).flatMap { PlatformFont(descriptor: $0, size: key.size) }
         return (rounded ?? system) as CTFont
     }
 }

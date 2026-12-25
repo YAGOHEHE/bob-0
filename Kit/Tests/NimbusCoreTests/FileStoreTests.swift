@@ -28,7 +28,7 @@ import Testing
         #expect(store.loadShownNotices() == ["a", "b"] && store.loadLastSeen() == h("11:00"))
 
         let files = try FileManager.default.contentsOfDirectory(atPath: store.directory.path)
-        #expect(files.sorted() == ["last-seen.json", "notices.json", "settings.json", "snapshot.json", "widget.json"])
+        #expect(files.sorted() == ["last-seen.json", "notices.json", "settings.json", "snapshot.json", "sync.json", "widget.json"])
         for f in files { #expect(try permissions(store.directory.appendingPathComponent(f)) == 0o600) }
         #expect(try permissions(store.directory) == 0o700)
 
@@ -46,7 +46,7 @@ import Testing
         w.reserved = [WorkBlock(id: "r", taskID: "a", title: "a", start: h("11:00"), end: h("12:00"))]
         try store.save(w); try store.save(w)
         #expect(store.loadWork() == w)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path) == ["work.json"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path).sorted() == ["sync.json", "work.json"])
         #expect(try permissions(store.directory.appendingPathComponent("work.json")) == 0o600)
         // A través del contrato se llega al mismo archivo.
         let storing: any Storing = store

@@ -23,6 +23,8 @@ struct PersonaFrame: Equatable {
         var glint: CGPoint
         /// Cuánto lo ha cerrado el sueño: dormido o despertando, no al parpadear.
         var shut: Double
+        /// Con la tarea en marcha el párpado se queda a la vista, y va más oscuro que al parpadear: de 0 a 1.
+        var calm = 0.0
     }
     struct Line: Equatable {
         var rect: CGRect
@@ -51,7 +53,7 @@ struct PersonaFrame: Equatable {
 
         let close = max(motion.value(.close), motion.blinkClose)
         // Al mirar hacia abajo el párpado acompaña a los ojos, pero solo si algo falla: en reposo asomaría por arriba y parecería cansancio.
-        let worry = motion.value(.worry), follow = g.y * p.lidY * (g.y > 0 ? worry : 1)
+        let worry = motion.value(.worry), follow = g.y * p.lidY * (g.y > 0 ? max(worry, p.follow) : 1)
         let lid = mix(mix(p.lid + worry * 23 + follow, 0, k), 92, close), smile = motion.value(.smile) * (1 - close)
         let lidCenter: Double = (lid - 60 - smile * 14) / 100, smileCenter: Double = (162 - smile * 68) / 100
         let glint = CGPoint(x: 0.5 + g.x * 0.16, y: 0.5 + g.y * 0.16)
@@ -60,7 +62,7 @@ struct PersonaFrame: Equatable {
             let y: Double = cy + side * D / 2 * sin(an) + g.y * jy
             let narrow: Double = 1 - max(0, side * g.x) * p.estrecha * (1 - k)
             eyes.append(Eye(center: CGPoint(x: x, y: y), size: e, angle: an, scaleX: mix(p.ov, 1, k) * narrow, lid: lidCenter, smile: smileCenter, glint: glint,
-                            shut: motion.isShutBySleep ? motion.value(.close) : 0))
+                            shut: motion.isShutBySleep ? motion.value(.close) : 0, calm: p.follow * min(1, max(0, p.lid / 4)) * (1 - close)))
         }
         let opacity = min(1, max(0, k * 1.6 - 0.5))
         if opacity > 0 {

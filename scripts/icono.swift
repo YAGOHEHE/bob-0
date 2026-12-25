@@ -1,6 +1,7 @@
 // Dibuja el icono de la app: la cabeza con sus ojos asomando sobre el verde.
 //   swift scripts/icono.swift [destino.icns [muestra.png]]
-// Sin argumento escribe App/Resources/AppIcon.icns.
+//   swift scripts/icono.swift --ipad [destino.png]
+// Sin argumento escribe App/Resources/AppIcon.icns. Con --ipad, el cuadrado de 1024 del catálogo del iPad.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -17,13 +18,21 @@ func gradient(_ stops: [(CGFloat, CGColor)]) -> CGGradient {
 }
 
 /// Todo se dibuja en un cuadro de 1024, con el origen arriba a la izquierda.
-func draw(_ c: CGContext, pixels: CGFloat) {
-    let scale = pixels / 1024
+/// `isSquare`: el iPad recorta él las esquinas, así que el verde llega a los bordes, sin sombra.
+func draw(_ c: CGContext, pixels: CGFloat, isSquare: Bool = false) {
+    var scale = pixels / 1024
     c.translateBy(x: 0, y: pixels)
     c.scaleBy(x: scale, y: -scale)
+    if isSquare {
+        // La loseta del Mac, de 824 centrada, pasa a ocupar todo el cuadro.
+        c.scaleBy(x: 1024 / 824, y: 1024 / 824)
+        c.translateBy(x: -100, y: -100)
+        scale *= 1024 / 824
+    }
 
     // La rejilla de macOS: 824 centrado, con sombra propia.
-    let tile = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 186, cornerHeight: 186, transform: nil)
+    let corner: CGFloat = isSquare ? 0 : 186
+    let tile = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: corner, cornerHeight: corner, transform: nil)
     c.saveGState()
     // La sombra va en píxeles y con la y hacia arriba: no la toca la transformación.
     c.setShadow(offset: CGSize(width: 0, height: -12 * scale), blur: 28 * scale, color: color(0x000000, 0.28))
@@ -83,6 +92,22 @@ func draw(_ c: CGContext, pixels: CGFloat) {
     c.restoreGState()
 }
 
+func writePNG(_ image: CGImage, to file: URL) {
+    let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { fatalError("No he podido escribir el PNG.") }
+}
+
+if CommandLine.arguments.dropFirst().first == "--ipad" {
+    let file = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "iPad/Assets.xcassets/AppIcon.appiconset/icono.png"
+    // Sin canal alfa: un icono de iPad no puede tener transparencia.
+    let context = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    draw(context, pixels: 1024, isSquare: true)
+    writePNG(context.makeImage()!, to: URL(fileURLWithPath: file))
+    exit(0)
+}
+
 let target = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "App/Resources/AppIcon.icns")
 let set = FileManager.default.temporaryDirectory.appendingPathComponent("AppIcon-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
@@ -93,9 +118,7 @@ for points in [16, 32, 128, 256, 512] {
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         draw(context, pixels: CGFloat(pixels))
         let file = set.appendingPathComponent("icon_\(points)x\(points)\(factor == 2 ? "@2x" : "").png")
-        let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
-        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
-        guard CGImageDestinationFinalize(destination) else { fatalError("No he podido escribir el PNG.") }
+        writePNG(context.makeImage()!, to: file)
         if pixels == 1024, CommandLine.arguments.count > 2 {
             try? FileManager.default.removeItem(atPath: CommandLine.arguments[2])
             try FileManager.default.copyItem(at: file, to: URL(fileURLWithPath: CommandLine.arguments[2]))

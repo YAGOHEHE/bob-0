@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "15.0"
-    MARKETING_VERSION: "0.1.1"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     # Se compila sin firmar; scripts/build.sh firma después con el certificado de desarrollo y el App Group.
     CODE_SIGNING_ALLOWED: "NO"
@@ -66,6 +66,112 @@ targets:
         INFOPLIST_FILE: Widgets/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
         SKIP_INSTALL: "YES"
+  # El iPad. Comparte fuentes con el Mac: fuera queda lo que solo existe allí, y lo suyo va en iPad/.
+  BobPad:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - { path: iPad, excludes: ["*.plist", "*.entitlements"] }
+      - path: App
+        excludes: ["Info.plist", "*.entitlements", "Shell/main.swift", "Shell/AppDelegate.swift", "Shell/Render.swift",
+                   "Shell/RenderFixtures.swift", "Shell/StatusIcon.swift", "Window/MainWindow.swift", "Window/FontWeight.m",
+                   "Notch", "Mascot", "Resources/AppIcon.icns", "**/*+Mac.swift", "**/*RenderCases.swift"]
+      - { path: Widgets/Vistas }
+      - { path: docs/CONECTAR-GOOGLE.md, buildPhase: resources }
+    dependencies:
+      - { package: NimbusKit, product: NimbusCore }
+      - { package: NimbusKit, product: NimbusGoogle }
+      - { package: NimbusKit, product: NimbusAI }
+      - { package: NimbusKit, product: NimbusWeather }
+      - { target: BobPadWidgets, embed: true }
+    info:
+      path: iPad/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: es
+        CFBundleDisplayName: Bob-0
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Los mismos enlaces que en el Mac (WidgetLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleURLSchemes: [nimbus]
+        # Los dos grupos del llavero, con el prefijo del equipo que pone Xcode al firmar. Los secretos, siempre en el propio.
+        KeychainGroup: $(AppIdentifierPrefix)io.github.yagohehe.bob0
+        KeychainSharedGroup: $(AppIdentifierPrefix)io.github.yagohehe.bob0.compartido
+        # Leer de vez en cuando en segundo plano, para corregir avisos y widgets. iPadOS decide cuándo.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.yagohehe.bob0.lectura]
+        # El archivo que manda el Mac por AirDrop.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.yagohehe.bob0.traspaso
+            UTTypeDescription: Tus cosas de Bob-0
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [bob0] }
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Tus cosas de Bob-0
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [io.github.yagohehe.bob0.traspaso]
+        LSSupportsOpeningDocumentsInPlace: false
+        NSCameraUsageDescription: Bob-0 usa la cámara para leer el código que enseña tu Mac y traer tus datos al iPad.
+        NSLocationWhenInUseUsageDescription: Bob-0 usa tu ubicación aproximada para mostrar el tiempo del sitio donde estás. Las coordenadas, redondeadas a 1 km más o menos, se envían a Apple para saber el nombre de la ciudad y a Open-Meteo para leer el tiempo.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.yagohehe.bob0
+        PRODUCT_NAME: Bob-0
+        PRODUCT_MODULE_NAME: Nimbus
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: iPad/BobPad.entitlements
+        # En el simulador se firma en local, sin equipo: sin firma no hay llavero.
+        CODE_SIGNING_ALLOWED: "YES"
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
+  BobPadWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - { path: Widgets/Vistas }
+      - { path: Widgets/Extension }
+      - { path: App/Window/Theme.swift }
+      - { path: App/Window/Persona/Persona.swift }
+      - { path: App/Window/Persona/PersonaCanvas.swift }
+      - { path: App/Window/Persona/PersonaFrame.swift }
+      - { path: App/Window/Persona/PersonaMotion.swift }
+      - { path: App/Window/Persona/PersonaPalette.swift }
+      - { path: App/Window/Persona/PersonaPose.swift }
+      - { path: App/Resources/Letra, buildPhase: resources }
+      # Las fotos del cielo van dentro de la extensión: por el llavero no caben.
+      - { path: App/Resources/Cielo, buildPhase: resources }
+    dependencies:
+      - { package: NimbusKit, product: NimbusCore }
+    info:
+      path: iPad/Widgets-Info.plist
+      properties:
+        CFBundleDevelopmentRegion: es
+        CFBundleDisplayName: Bob-0
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        KeychainSharedGroup: $(AppIdentifierPrefix)io.github.yagohehe.bob0.compartido
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.yagohehe.bob0.widgets
+        TARGETED_DEVICE_FAMILY: "2"
+        CODE_SIGN_ENTITLEMENTS: iPad/BobPadWidgets.entitlements
+        CODE_SIGNING_ALLOWED: "YES"
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+        "CODE_SIGN_IDENTITY[sdk=iphoneos*]": Apple Development
   # Sin app anfitriona: las pruebas compilan las fuentes y no abren nada.
   NimbusTests:
     type: bundle.unit-test
@@ -73,6 +179,8 @@ targets:
     sources:
       - { path: App, excludes: ["Info.plist", "*.entitlements", "Shell/main.swift"] }
       - { path: Widgets/Vistas }
+      # La lógica del modo reloj del iPad, sin vistas: se prueba en el Mac.
+      - { path: iPad/Clock/Logic }
       - { path: AppTests }
     dependencies:
       - { package: NimbusKit, product: NimbusCore }
@@ -88,3 +196,8 @@ schemes:
     build: { targets: { Nimbus: all, NimbusWidgets: all, NimbusTests: [test] } }
     run: { config: Debug }
     test: { config: Debug, targets: [NimbusTests] }
+  BobPad:
+    build: { targets: { BobPad: all, BobPadWidgets: all } }
+    run: { config: Debug }
+  BobPadWidgets:
+    build: { targets: { BobPadWidgets: all } }

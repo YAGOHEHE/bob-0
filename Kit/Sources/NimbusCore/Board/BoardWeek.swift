@@ -13,8 +13,7 @@ extension BoardMaker {
         let proposed = i.proposal?.blocks ?? []
         let asked = f.waitingMails.compactMap { m in f.quote(m).map { (mail: m, quote: $0) } }
 
-        let days: [WeekDay] = (0..<7).map { n in
-            let start = dates[n], end = dates[n + 1]
+        func day(_ n: Int, _ start: Date, _ end: Date) -> WeekDay {
             var items: [(item: WeekItem, start: Date, end: Date, busy: Bool)] = []
             for e in f.events where e.start < end && (e.end > start || e.start >= start) {
                 items.append((item(e, start: start, end: end, f), e.start, e.end, e.isBusy && !e.isAllDay))
@@ -50,16 +49,27 @@ extension BoardMaker {
                 }
             }
             let sorted = items.map(\.item).sorted { ($0.isAllDay ? 0 : 1, $0.from, $0.to, $0.id) < ($1.isAllDay ? 0 : 1, $1.from, $1.to, $1.id) }
-            return WeekDay(date: start, number: f.cal.component(.day, from: start), short: Self.shortDays[n], long: Self.longDays[n],
+            return WeekDay(date: start, number: f.cal.component(.day, from: start), short: Self.shortDays[n % 7], long: Self.longDays[n % 7],
                            isToday: start == f.today, isPast: start < f.today, items: sorted, dues: dues(start, end, f),
                            isKnown: f.calendarWhole)
+        }
+        let days = (0..<7).map { day($0, dates[$0], dates[$0 + 1]) }
+        // En domingo, además, lo primero del lunes.
+        var nextMonday: WeekDay?
+        if back == 6 {
+            var next = day(7, dates[7], f.dayStart(8, from: monday))
+            let first = firstThing(on: dates[7], f)?.id
+            next.items = next.items.filter { $0.id == first }
+            next.dues = []
+            if !next.items.isEmpty || !next.isKnown { nextMonday = next }
         }
 
         let isProposing = i.proposal.map { !$0.blocks.isEmpty } ?? false
         let possible = isProposing ? i.proposal! : plan(i)
-        return WeekBoard(days: days, line: line(f, weekEnd: dates[7]), canPlan: !isProposing && !possible.blocks.isEmpty,
+        let said = line(f, weekEnd: dates[7])
+        return WeekBoard(days: days, line: said, canPlan: !isProposing && !possible.blocks.isEmpty,
                          hasReservations: reserved.contains { $0.end > f.now }, isProposing: isProposing,
-                         planTones: possible.blocks.map { f.tone(taskID: $0.taskID) })
+                         planTones: possible.blocks.map { f.tone(taskID: $0.taskID) }, shortLine: said.map(Self.shortened), nextMonday: nextMonday)
     }
 
     /// Minutos de reloj desde las 0:00 de ese día, recortados al día.
@@ -122,11 +132,19 @@ extension BoardMaker {
             }
     }
 
+    private static let unsureSend = "No sé si ha salido. Míralo en Gmail antes de repetir."
+    private static let unsureReply = "No sé si ha salido una respuesta. Míralo en Gmail antes de repetir."
+
+    /// Los dos avisos que no caben en la talla vertical. El Mac sigue con los largos.
+    static func shortened(_ line: String) -> String {
+        line == unsureSend || line == unsureReply ? "No sé si ha salido. Míralo en Gmail." : line
+    }
+
     private func line(_ f: BoardFacts, weekEnd: Date) -> String? {
         switch f.i.sending {
         case .holding, .sending: return "Está saliendo tu respuesta."
         case .failed: return "No se ha podido enviar. El texto está guardado."
-        case .unsure: return "No sé si ha salido. Míralo en Gmail antes de repetir."
+        case .unsure: return Self.unsureSend
         case .needsPermission: return "Falta tu permiso para enviar."
         case .idle, .sent: break
         }
@@ -147,7 +165,7 @@ extension BoardMaker {
             }
             return "No cabe todo. Solo \(SpanishText.and(days))."
         }
-        if !f.i.work.attempts.isEmpty { return "No sé si ha salido una respuesta. Míralo en Gmail antes de repetir." }
+        if !f.i.work.attempts.isEmpty { return Self.unsureReply }
         return f.calendarProblem
     }
 }

@@ -32,8 +32,12 @@ public struct WidgetInbox: Sendable {
     public let directory: URL
     /// `group`: la carpeta del grupo de la app.
     public init(group: URL) { directory = group.appendingPathComponent("pulsaciones", isDirectory: true) }
-    /// Más vieja que esto ya no se apunta.
+    /// Más vieja que esto ya no se apunta. En el iPad puede pasar mucho más sin que se abra la app.
+    #if os(iOS)
+    static let maximumAge: TimeInterval = 60 * 86400
+    #else
     static let maximumAge: TimeInterval = 7 * 86400
+    #endif
 
     private func file(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".json", isDirectory: false) }
 

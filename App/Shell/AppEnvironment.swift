@@ -1,15 +1,16 @@
-import AppKit
+import Foundation
 import NimbusAI
 import NimbusCore
 import NimbusGoogle
 import NimbusWeather
-import ServiceManagement
 import WidgetKit
 
 /// Lo que AppModel necesita del permiso de Google. Detrás de un protocolo para probarlo sin red ni llavero.
 protocol AuthControlling: Sendable {
     var hasClientFile: Bool { get }
     func importClientFile(_ url: URL) throws
+    /// El iPad: el identificador del cliente de tipo iOS, pegado.
+    func importClientID(_ text: String) throws
     func state() async throws -> GoogleAuth.State
     func connect() async throws -> Set<GoogleScope>
     func disconnect() async throws -> Bool
@@ -18,15 +19,25 @@ protocol AuthControlling: Sendable {
     /// Falso si quedaba un permiso de otro archivo y Google no ha confirmado la retirada.
     func retireForeignSession() async -> Bool
     func accountAddress() async -> String?
+    /// «He perdido el iPad».
+    func revokeKeepingAccount() async throws -> Bool
 }
 
 extension AuthControlling {
+    func importClientID(_ text: String) throws { throw ClientFile.Failure.notClientID }
     func authorizeSending() async throws { throw GoogleError.notConnected }
     func retireForeignSession() async -> Bool { true }
     func accountAddress() async -> String? { nil }
+    func revokeKeepingAccount() async throws -> Bool { true }
 }
 
 extension GoogleAuth: AuthControlling {}
+
+enum NoticeOutcome: Equatable {
+    case activated, expired, dismissed
+    /// No se ha llegado a enseñar (pantalla bloqueada, ya pasado u otro aviso en pantalla): no hay que darlo por visto.
+    case notShown
+}
 
 /// Todo lo que AppModel toca fuera de sí mismo.
 @MainActor struct AppEnvironment {
@@ -40,6 +51,22 @@ extension GoogleAuth: AuthControlling {}
     var replySender: (any ReplySending)?
     /// El reloj de los 5 s para deshacer.
     var replyClock = ReplyClock.live
+    /// El iPad: lo decidido en la app no se borra por estar sin cuenta, solo al desconectar o si se conecta otra.
+    var keepsWorkWithoutAccount = false
+    /// Falso en el iPad: ni retira el permiso en Google ni manda a quitarlo en su web, que se lo quitaría también al Mac.
+    var mayRevoke = true
+    /// El iPad, que puede cerrarse a mitad de un envío: lo que no ha salido queda apuntado hasta que se vea.
+    var marksUnsentReplies = false
+    /// El iPad: cada entrada en Cursos puede cambiar de cara, y el turno se guarda en el cuaderno.
+    var turnsCourses: Bool = {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }()
+    /// En el iPad la ventana aún cuenta como a la vista cuando la app ya se está yendo.
+    var isInBackground: () -> Bool = { false }
     /// Qué IA se usa, qué puede leer y lo gastado. Una sola instancia, para que Ajustes y las preguntas vean lo mismo.
     var aiStore = AIStore(directory: nil)
     var aiKeys: any AIKeyStoring = MemoryAIKeys()
@@ -57,9 +84,11 @@ extension GoogleAuth: AuthControlling {}
     var showNotice: (Notice, @escaping (Notice.Action) -> Void) async -> NoticeOutcome = { _, _ in .notShown }
     var dismissNotice: () -> Void = {}
     var setNoticeOutlet: (NoticeOutlet) -> Void = { _ in }
+    #if os(macOS)
     /// La mascota también da avisos, y mira cuando salen por Atoll.
     var connectMascot: (MascotController) -> Void = { _ in }
     var atollStatus: () -> AtollStatus = { .closed }
+    #endif
     /// Quita de Atoll lo que dejara una vez anterior.
     var sweepNotices: () async -> Void = {}
     /// Al salir: que no se quede nada puesto en Atoll.
@@ -96,12 +125,10 @@ extension GoogleAuth: AuthControlling {}
     /// No toca disco, llavero, red ni pantalla. Para `--render`.
     static var inert: AppEnvironment { AppEnvironment(auth: InertAuth(), reader: InertReader()) }
 
-    static func live() -> AppEnvironment {
-        let auth = GoogleAuth(openBrowser: { url in await MainActor.run { NSWorkspace.shared.open(url) } })
-        let atoll = AtollPresenter()
-        let router = NoticeRouter(atoll: atoll, own: NotchPresenter())
-        var env = AppEnvironment(auth: auth, reader: GoogleReader(tokens: auth))
-        env.replySender = MailSender(tokens: auth)
+    /// Lo que es igual en el Mac y en el iPad: los archivos, la IA, el tiempo y la recarga de los widgets.
+    /// Cada uno le añade lo suyo en su `live()`.
+    static func persistent(auth: any AuthControlling, reader: any GoogleReading) -> AppEnvironment {
+        var env = AppEnvironment(auth: auth, reader: reader)
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
         let folder = support?.appendingPathComponent("Nimbus", isDirectory: true)
         env.store = folder.map { FileStore(directory: $0) }
@@ -117,49 +144,15 @@ extension GoogleAuth: AuthControlling {}
         env.weatherReader = weather
         env.weatherStore = WeatherStore(directory: folder, reader: weather)
         env.makePlaceKeeper = { PlaceKeeper(directory: folder, previous: $0) }
-        env.bringToFront = { NSApp.activate() }
-        // Sin firma el grupo no lleva equipo delante: no hay widgets, y abrir la carpeta haría que macOS preguntase.
-        if let group = Bundle.main.object(forInfoDictionaryKey: "NimbusGroup") as? String, !group.isEmpty, group != "local.nimbus",
-           let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) {
-            env.widgetStore = FileStore(directory: folder)
-        }
-        env.showNotice = { await router.show($0, onAction: $1) }
-        env.dismissNotice = { router.dismiss() }
-        env.setNoticeOutlet = { router.outlet = $0 }
-        env.connectMascot = { mascot in
-            router.showMascot = { await mascot.say($0, onAction: $1) }
-            router.dismissMascot = { mascot.dismiss() }
-            atoll.onPresented = { mascot.glance(for: 5) }
-        }
-        env.atollStatus = {
-            AtollStatus(running: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.Ebullioscopic.Atoll").isEmpty, trouble: atoll.trouble)
-        }
-        env.sweepNotices = { await atoll.sweep() }
-        // Dura lo que la app: no hace falta guardar el observador.
-        _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { note in
-            guard (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == AtollEnvironment.atollID else { return }
-            MainActor.assumeIsolated { _ = Task { await atoll.launched() } }
-        }
-        env.leaveNotices = { atoll.leave() }
         env.reloadWidgets = { kinds in kinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0.rawValue) } }
         env.widgetDelay = .seconds(2)
         env.confirmPause = 0.8
-        env.loginItemEnabled = {
-            let status = SMAppService.mainApp.status
-            return status == .enabled || status == .requiresApproval
-        }
-        env.setLoginItem = { on in
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        }
-        env.openURL = { NSWorkspace.shared.open($0) }
-        env.isScreenLocked = { SessionState.isScreenLocked }
-        env.idleSeconds = { SessionState.idleSeconds }
         env.watchesSystem = true
         return env
     }
 }
 
-private struct InertAuth: AuthControlling {
+struct InertAuth: AuthControlling {
     var hasClientFile: Bool { false }
     func importClientFile(_ url: URL) throws {}
     func state() async throws -> GoogleAuth.State { .notConnected }
@@ -186,6 +179,6 @@ private struct InertNaming: PlaceNaming {
     func name(for coordinate: Coordinate) async throws -> PlaceName { throw LocationError.unavailable }
 }
 
-private struct InertReader: GoogleReading {
+struct InertReader: GoogleReading {
     func refresh(previous: Snapshot?, now: Date, calendar: Calendar) async -> Snapshot { previous ?? Snapshot(generatedAt: now) }
 }

@@ -59,6 +59,7 @@ import SwiftUI
         model.onNeedsSetup = { [weak self] in self?.showWindow() }
         if let pendingLink { windowModel.open(pendingLink) }
         pendingLink = nil
+        MacTransfer.sweep()
         model.start()
         if startsWithSample { model.showSample() }
         mascot.start()
@@ -95,6 +96,7 @@ import SwiftUI
     /// Llega cuando ya se sale de verdad, después de esperar a la respuesta que estuviera saliendo.
     func applicationWillTerminate(_ notification: Notification) {
         mascot?.stop()
+        MacTransfer.sweep()
         model.environment.leaveNotices()
     }
 

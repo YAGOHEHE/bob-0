@@ -69,7 +69,12 @@ public struct Course: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
     public var totalLessons: Int
-    public var doneLessons: Int
+    /// Solo se cambia con `setDone`, que apunta cuándo: así se puede juntar con otro aparato.
+    public private(set) var doneLessons: Int
+    /// Cuándo se dijo por última vez. Nil: viene del contador de antes y no se sabe.
+    public private(set) var doneAt: Date?
+    /// La última vez que la persona deshizo o bajó el número. Nil: nunca se ha corregido.
+    public private(set) var correctedAt: Date?
     public var minutesPerLesson: Int
     /// Fecha que propone Coursera. Es orientativa: nunca va por delante de una entrega de clase.
     public var suggestedDate: Date?
@@ -89,6 +94,55 @@ public struct Course: Codable, Sendable, Hashable, Identifiable {
                   doneLessons: try c.decode(Int.self, forKey: .doneLessons), minutesPerLesson: try c.decode(Int.self, forKey: .minutesPerLesson),
                   suggestedDate: try c.decodeIfPresent(Date.self, forKey: .suggestedDate), isPaused: try c.decode(Bool.self, forKey: .isPaused),
                   steps: (try? c.decodeIfPresent([Loose<StudyStep>].self, forKey: .steps))?.compactMap(\.value) ?? [], partOf: (try? c.decodeIfPresent(UUID.self, forKey: .partOf)) ?? nil)
+        // Lo guardado solo con el contador se convierte solo: el número vale, sin hora.
+        doneAt = (try? c.decodeIfPresent(Date.self, forKey: .doneAt)) ?? nil
+        correctedAt = (try? c.decodeIfPresent(Date.self, forKey: .correctedAt)) ?? nil
+    }
+
+    /// La única puerta para cambiar el avance. Bajar el número cuenta como corregirlo, salvo que solo sea recortar
+    /// porque el curso tiene menos lecciones (`byHand: false`). `undoing`: el curso de antes de una bajada que se deshace.
+    public mutating func setDone(_ done: Int, at date: Date, byHand: Bool = true, undoing previous: Course? = nil) {
+        guard done != doneLessons else { return }
+        // Una hora anterior a la ya apuntada (una pulsación que llega tarde, o el reloj del otro aparato adelantado) no la
+        // echa atrás ni la repite: al juntar tiene que constar que esto es posterior.
+        let date = max(date, doneAt?.addingTimeInterval(0.001) ?? date)
+        if let previous, done > doneLessons, previous.doneLessons == done { correctedAt = previous.correctedAt }
+        else if byHand, done < doneLessons { correctedAt = date }
+        doneLessons = done
+        doneAt = date
+    }
+
+    /// Lo guardado por una versión de antes, que solo escribe el número: se le devuelve la hora que consta en `known`.
+    /// Con otro número, se avanzó o se bajó allí, y la hora es la del archivo.
+    mutating func recallProgress(_ known: Course.Progress, writtenAt: Date) {
+        guard doneAt == nil else { return }
+        if known.done == doneLessons { (doneAt, correctedAt) = (known.at, known.correctedAt); return }
+        let date = max(writtenAt, known.at?.addingTimeInterval(0.001) ?? writtenAt)
+        doneAt = date
+        correctedAt = doneLessons < known.done ? date : known.correctedAt
+    }
+
+    struct Progress: Codable, Hashable { var done: Int; var at: Date?; var correctedAt: Date? }
+    var recorded: Progress { Progress(done: doneLessons, at: doneAt, correctedAt: correctedAt) }
+
+    /// Junta el avance de dos aparatos: si el número es el mismo, vale; si no, gana el mayor,
+    /// salvo que el menor lo haya corregido la persona después de que se dijera el mayor.
+    mutating func joinProgress(of other: Course) {
+        if other.doneLessons == doneLessons {
+            doneAt = [doneAt, other.doneAt].compactMap { $0 }.max()
+            correctedAt = [correctedAt, other.correctedAt].compactMap { $0 }.max()
+            return
+        }
+        let big = other.doneLessons > doneLessons ? other : self, small = other.doneLessons > doneLessons ? self : other
+        let winner = (small.correctedAt ?? .distantPast) > (big.doneAt ?? .distantPast) ? small : big
+        (doneLessons, doneAt, correctedAt) = (winner.doneLessons, winner.doneAt, winner.correctedAt)
+    }
+
+    /// El curso sin su avance: para saber si ha cambiado lo demás.
+    var definition: Course {
+        var c = self
+        (c.doneLessons, c.doneAt, c.correctedAt) = (0, nil, nil)
+        return c
     }
     public var isPlan: Bool { !steps.isEmpty }
     public var progress: Double { totalLessons > 0 ? min(1, max(0, Double(doneLessons) / Double(totalLessons))) : 0 }

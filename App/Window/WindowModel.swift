@@ -46,6 +46,12 @@ struct StatusPill: Equatable {
 protocol WorkStoring: Sendable {
     func loadWork() -> WorkBook
     func save(_ w: WorkBook) throws
+    /// Se olvida el cuaderno al cambiar de cuenta: lo que se va no cuenta como borrado por la persona.
+    func forgetWork() throws
+}
+
+extension WorkStoring {
+    func forgetWork() throws {}
 }
 
 extension FileStore: WorkStoring {}
@@ -59,10 +65,26 @@ extension SampleData {
 @MainActor @Observable final class WindowModel {
     let app: AppModel
     let persona = Persona()
-    private(set) var screen: Screen = .today { didSet { if screen != .week && screen != .assistant { weekDay = nil } } }
+    private(set) var screen: Screen = .today { didSet {
+        if screen != .week && screen != .assistant { weekDay = nil }
+        // El único sitio que lo llama: una vez por entrada.
+        if screen == .courses && oldValue != .courses && environment.turnsCourses { enterCourses() }
+    } }
+    /// La cara de Cursos en vertical: cambia al entrar, nunca con la pantalla delante.
+    var coursesFace = CoursesFace.bob
+    /// El aviso que Cursos en vertical enseña como «Deshacer» en el sitio de la frase, y de qué curso es.
+    private var inPlace: (toast: UUID, course: UUID)?
+    /// Con otro curso delante, deshacer ahí sería deshacer el que no se ve: sale el aviso de siempre.
+    var isUndoInPlace: Bool { toast?.undo != nil && toast?.id == inPlace?.toast && courseInFront == inPlace?.course }
+    /// En el plan vertical, la lista entera abierta.
+    var planShowsList = false
     /// El día elegido en Semana. Se conserva al ir a preguntar o a responder y volver.
     var weekDay: Date?
     private(set) var assistant: AssistantMode = .ask("")
+    /// Preguntar abierto con los ojos: sin teclado. Solo se nota en la talla vertical del iPad.
+    private(set) var isAskResting = false
+    /// La hora arrastrada en Tiempo, para que girar el iPad no la pierda.
+    @ObservationIgnored let weatherHand = WeatherHand()
     private(set) var today = TodayBoard()
     private(set) var week = WeekBoard(days: [])
     private(set) var courses: [CourseCard] = []
@@ -121,6 +143,8 @@ extension SampleData {
     @ObservationIgnored private var permissionTurn = 0
     /// Se quita el resultado de la vista sin que la persona haya dicho que lo ha mirado.
     @ObservationIgnored private var isKeepingDoubt = false
+    /// Se está quitando lo de la vista por un cambio de cuenta o del ejemplo, no porque la persona lo haya visto.
+    @ObservationIgnored private var isDropping = false
     /// El correo que se está contestando, tal como estaba al abrirlo: puede dejar de salir en la foto mientras se escribe.
     @ObservationIgnored private var answering: MailItem?
     /// Lo que ya se ha avisado antes de enviar, por el id del correo. La segunda pulsación es a sabiendas.
@@ -146,11 +170,24 @@ extension SampleData {
         realBook = environment.workStore?.loadWork() ?? WorkBook()
         outbox.onChange = { [weak self] in self?.sendingChanged($0) }
         app.onAccountForgotten = { [weak self] in self?.forgetAccount() }
+        app.onAccountKnown = { [weak self] in self?.adopt(account: $0) }
         app.trimForNotices = { [weak self] in self?.withoutSettled($0) ?? $0 }
         app.workBook = { [weak self] in self?.bookInUse ?? WorkBook() }
         app.onPressCounted = { [weak self] in self?.follow($0) }
         rebuild()
         observe()
+        recallUnsent()
+    }
+
+    /// El cuaderno de verdad, para saber si aquí ya había algo.
+    var environmentBook: WorkBook { realBook }
+
+    /// Tras traer lo de otro aparato: el cuaderno en memoria se vuelve a leer, o pisaría lo recibido.
+    func reloadBook() {
+        realBook = environment.workStore?.loadWork() ?? WorkBook()
+        // Lo que aquí no salió y ya ha salido desde el otro aparato no se ofrece otra vez.
+        if case .failed(let mailID, _) = sending, realBook.answered[mailID] != nil || realBook.attempts[mailID] != nil { outbox.clear() }
+        rebuild()
     }
 
     /// Solo para dibujar y probar: los tableros ya hechos, sin reglas, disco ni red.
@@ -180,6 +217,7 @@ extension SampleData {
     }
 
     func closePlan() {
+        planShowsList = false
         plan = nil
         planStep = nil
         planOpen = []
@@ -275,6 +313,8 @@ extension SampleData {
         self.screen = screen
     }
     func ask(_ text: String = "") { openAssistant(.ask(text)) }
+    /// Los ojos: se abre sin teclado. Con la pregunta ya escrita no habría descanso que enseñar.
+    func askResting() { openAssistant(.ask(""), resting: true) }
     func reply(to mailID: String, at: Date? = nil) {
         // El resultado de otro correo ya no viene a cuento.
         if let other = sending.mailID, other != mailID { clearResult() }
@@ -316,9 +356,10 @@ extension SampleData {
         }
     }
 
-    private func openAssistant(_ mode: AssistantMode) {
+    private func openAssistant(_ mode: AssistantMode, resting: Bool = false) {
         sync()
         guard screen != .start else { return }
+        isAskResting = resting
         if screen != .assistant { returnScreen = screen }
         assistant = mode
         screen = .assistant
@@ -356,6 +397,7 @@ extension SampleData {
                 Self.park(&book, running, at: date)
             }
             let seconds = start ?? book.left[id] ?? (book.minutes[id] ?? 45) * 60
+            book.noteStart(id, seconds: seconds, resumed: book.left[id] != nil)
             book.left[id] = nil
             book.session = WorkSession(taskID: id, startedAt: date, seconds: seconds)
         }
@@ -435,7 +477,7 @@ extension SampleData {
             book.minutes[id] = value
             book.left[id] = nil
             // En marcha, el cálculo es el total de esta sesión: lo ya pasado se descuenta solo.
-            if let value, book.session?.taskID == id { book.session?.seconds = value * 60 }
+            if let value, book.session?.taskID == id { book.session?.seconds = value * 60; book.focus[id, default: TaskFocus()].total = value * 60 }
         }
     }
 
@@ -654,6 +696,7 @@ extension SampleData {
             if sendingAccount != account { return lateResult(state) }
         case .idle, .holding, .sending: break
         }
+        if environment.marksUnsentReplies { markUnsent(state, after: before) }
         let date = environment.now()
         switch state {
         case .idle:
@@ -683,6 +726,47 @@ extension SampleData {
         }
         if mailID?.hasPrefix(SampleData.idPrefix) == false { app.noticeSending(state) }
         rebuild()
+    }
+
+    /// Desde que se pulsa «Enviar» hasta que sale, se deshace o se ve que no ha salido.
+    private func markUnsent(_ state: SendingState, after before: SendingState) {
+        let date = environment.now()
+        switch state {
+        case .holding(let mailID), .failed(let mailID, _), .needsPermission(let mailID):
+            guard let reply = outbox.reply else { return }
+            edit(of: mailID) { book in
+                let since = book.unsent?[mailID]?.since ?? date
+                book.unsent = (book.unsent ?? [:]).merging([mailID: UnsentReply(threadID: reply.threadID, since: since, at: reply.at, recipients: reply.recipients)]) { $1 }
+            }
+        // Desde aquí lo cuida `attempts`.
+        case .sending(let mailID), .sent(let mailID), .unsure(let mailID): forgetUnsent(mailID)
+        case .idle:
+            switch before {
+            case .holding(let mailID): forgetUnsent(mailID)
+            case .failed(let mailID, _), .needsPermission(let mailID): if !isDropping { forgetUnsent(mailID) }
+            default: break
+            }
+        }
+    }
+
+    private func forgetUnsent(_ mailID: String) {
+        edit(of: mailID) { book in
+            book.unsent?[mailID] = nil
+            if book.unsent?.isEmpty == true { book.unsent = nil }
+        }
+    }
+
+    private func recallUnsent() {
+        guard environment.marksUnsentReplies, !isSample, sending == .idle,
+              let (mailID, left) = realBook.unsent?.max(by: { $0.value.since < $1.value.since }) else { return }
+        sendingAccount = account
+        outbox.recallUnsent(OutgoingReply(mailID: mailID, threadID: left.threadID, text: realBook.drafts[mailID] ?? "", at: left.at, recipients: left.recipients))
+    }
+
+    /// El iPad: otra cuenta no hereda lo de la anterior; la misma, o la primera, se lo queda.
+    private func adopt(account address: String) {
+        if let owner = realBook.owner, owner.caseInsensitiveCompare(address) != .orderedSame { forgetAccount() }
+        write(sample: false) { $0.owner = address }
     }
 
     /// Lo que contesta Gmail cuando la cuenta ya se ha quitado: se dice y no se guarda nada.
@@ -804,7 +888,22 @@ extension SampleData {
         }
     }
 
+    // MARK: Modo reloj (iPad)
+
+    var runningSession: WorkSession? { work.session }
+    func focus(of taskID: String) -> TaskFocus? { work.focus[taskID] }
+    var lastFocusFace: String? { work.lastFace }
+    func keepFocusFace(_ face: String, of taskID: String) {
+        sync()
+        edit { $0.focus[taskID, default: TaskFocus()].face = face; $0.lastFace = face }
+    }
+
     // MARK: Cursos
+
+    /// Pasa de cara si desde la última vez se ha marcado algo. El turno se guarda en el cuaderno.
+    private func enterCourses() {
+        write(sample: isSample) { coursesFace = $0.enterCourses(app.settings.courses) }
+    }
 
     func lessonDone(_ id: UUID) {
         sync()
@@ -823,6 +922,13 @@ extension SampleData {
             if let left, left > 0 { self?.edit { $0.left[taskID] = left } }
             self?.rebuild()
         }
+    }
+
+    /// En Cursos vertical: como `lessonDone`, con el deshacer en el sitio de la frase.
+    func lessonDoneInPlace(_ id: UUID) {
+        let before = toast?.id
+        lessonDone(id)
+        if let toast, toast.id != before { inPlace = (toast.id, id) }
     }
 
     /// Lo contado desde un widget cierra la sesión como aquí, y deshacerlo devuelve lo que quedaba.
@@ -998,6 +1104,8 @@ extension SampleData {
     // MARK: Cuaderno
 
     private var work: WorkBook { isSample ? sampleBook : realBook }
+    /// Lo que dura entera la sesión en marcha, para la barra de Hoy vertical.
+    var sessionSeconds: Int? { work.session?.seconds }
     /// El de lo que se está viendo, aunque el cambio del ejemplo aún no haya llegado aquí.
     private var bookInUse: WorkBook {
         let sample = app.snapshot?.isSample == true
@@ -1031,6 +1139,7 @@ extension SampleData {
         isAccountInUse = false
         dropAccountThings(saved: false)
         realBook = WorkBook()
+        try? environment.workStore?.forgetWork()
         try? environment.workStore?.save(realBook)
         app.settings.forgetAllSettled()
         app.widgetsChanged()
@@ -1043,7 +1152,9 @@ extension SampleData {
         let wasHolding = if case .holding(let mailID) = sending { !mailID.hasPrefix(SampleData.idPrefix) } else { false }
         outbox.undo()
         // También lo que esperaba permiso: era de esta cuenta.
+        isDropping = true
         clearKeepingDoubt()
+        isDropping = false
         assistantMemo?.forget()
         proposal = nil
         lastAnswered = nil
@@ -1072,6 +1183,8 @@ extension SampleData {
         book.handled = book.handled.filter { $0.value >= limit }
         book.answered = book.answered.filter { $0.value >= limit }
         book.reserved = book.reserved.filter { $0.end > now }
+        book.unsent = book.unsent?.filter { $0.value.since >= limit }
+        if book.unsent?.isEmpty == true { book.unsent = nil }
         return book
     }
 
@@ -1175,6 +1288,7 @@ extension SampleData {
             isSample = sample
             sampleBook = sample ? SampleData.work : WorkBook()
             dropAccountThings()
+            if !sample { recallUnsent() }
         }
         let date = environment.now()
         if now != date { now = date }

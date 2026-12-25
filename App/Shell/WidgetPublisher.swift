@@ -126,7 +126,12 @@ import NimbusWeather
         // Primero el deck con sus ids y después sus archivos: si la app muere entre medias, no se vuelven a contar.
         inbox.remove(new.applied)
         WidgetSky(folder: store.directory).prune(keeping: new)
+        #if os(macOS)
         if !kinds.isEmpty { reload(kinds) }
+        #else
+        // Aun sin nada que recargar hay que pasar lo guardado al llavero.
+        reload(kinds)
+        #endif
     }
 
     // MARK: Lo pulsado

@@ -235,7 +235,18 @@ private struct WidgetHeadView: View {
 struct WidgetBackdropView: View {
     let backdrop: WidgetBackdrop
     let style: WidgetStyle
-    var photo: NSImage?
+    var photo: WidgetPhoto?
+    var metrics = WidgetMetrics.current
+
+    /// En el Mac la foto ya llega revelada para su hora. En el iPad es la de fábrica: de noche se deja ver el degradado.
+    private func photoStrength(_ sky: SkyPiece) -> Double { metrics == .pad && sky.top.reduce(0, +) < 0.5 ? 0.35 : 1 }
+
+    /// El velo, del color contrario a la tinta. Sin revelar, una nube blanca se comería la letra: cuanto más clara la foto, más velo.
+    private func veil(_ sky: SkyPiece) -> [Color] {
+        if sky.darkInk { return [.white.opacity(0.12), .white.opacity(0.42)] }
+        let more = metrics == .pad && photoStrength(sky) == 1 ? min(1, max(0, ((photo?.brightness ?? 0) - 0.35) / 0.35)) : 0
+        return [WidgetStyle.rgb(0x10224e, 0.16 + 0.32 * more), WidgetStyle.rgb(0x101e46, 0.5 + 0.2 * more)]
+    }
 
     var body: some View {
         switch backdrop {
@@ -258,11 +269,10 @@ struct WidgetBackdropView: View {
             ZStack {
                 WidgetBoxView(fill: WidgetFill(stops: [.init(color: WidgetLayout.color(sky.top), location: 0), .init(color: WidgetLayout.color(sky.bottom), location: 1)]))
                 if let photo {
-                    Color.clear.overlay { Image(nsImage: photo).resizable().aspectRatio(contentMode: .fill) }.clipped()
+                    Color.clear.overlay { Image(widgetPhoto: photo).resizable().aspectRatio(contentMode: .fill) }.clipped()
+                        .opacity(photoStrength(sky))
                 }
-                // El velo suave de abajo, del color contrario a la tinta.
-                LinearGradient(colors: sky.darkInk ? [.white.opacity(0.12), .white.opacity(0.42)] : [WidgetStyle.rgb(0x10224e, 0.16), WidgetStyle.rgb(0x101e46, 0.5)],
-                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: veil(sky), startPoint: .top, endPoint: .bottom)
             }
         }
     }

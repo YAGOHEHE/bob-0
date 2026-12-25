@@ -118,7 +118,7 @@ struct CoursesView: View {
         return ZStack(alignment: .topLeading) {
             Button { model.ask() } label: { Color.clear.contentShape(Ellipse()).modifier(WatchedFocus()) }
                 .buttonStyle(.plain)
-                .contentShape(.focusEffect, Ellipse())
+                .focusShape(Ellipse())
                 .accessibilityLabel("Hablar con el asistente")
                 .personaSlot(.peek)
                 .accessibilitySortPriority(-1)
@@ -232,8 +232,8 @@ struct CoursesView: View {
             .focused($focus, equals: .card(card.id))
             .personaSlot(.interest)
             .contextMenu {
-                Button("Ver este curso") { open(card) }
-                if CourseText.canMark(card) { Button(CourseText.button(card)) { model.lessonDone(card.id) } }
+                Button("Ver este curso") { afterMenu { open(card) } }
+                if CourseText.canMark(card) { Button(CourseText.button(card)) { afterMenu { model.lessonDone(card.id) } } }
                 if card.isPlan { Button(CourseText.seePlan) { model.openPlan(card.id) } }
                 Button("Editar cursos") { model.editCourses() }
             }
@@ -476,7 +476,7 @@ private struct BigCourseCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(CourseText.name(card))
         .contextMenu {
-            if canMark { Button(CourseText.button(card), action: mark) }
+            if canMark { Button(CourseText.button(card)) { afterMenu(mark) } }
             if card.isPlan { Button(CourseText.seePlan, action: see) }
             Button("Editar cursos", action: edit)
         }
@@ -585,13 +585,20 @@ private struct BigCourseCard: View {
                 .frame(width: 32, height: 32)
                 .background(paint.ink.opacity(0.07), in: Circle())
                 .contentShape(Circle())
-                .contentShape(.focusEffect, Circle())
+                .focusShape(Circle())
                 .modifier(WatchedFocus())
+                #if !os(macOS)
+                // Se ve igual y se toca en 44.
+                .frame(width: 44, height: 44).contentShape(Circle())
+                #endif
         }
         .buttonStyle(.plain)
         .focused(focus, equals: .edit)
         .help("Editar cursos")
         .accessibilityLabel("Editar cursos")
+        #if !os(macOS)
+        .padding(-6)
+        #endif
         // Con la esquina muy redonda de Claro, a 10 puntos rozaría la curva.
         .padding(max(layout.size == .small ? 10 : layout.size == .large ? 18 : 14, theme.radius * 0.34))
     }
@@ -629,7 +636,7 @@ private struct WaitingCourseCard: View {
             .frame(width: rect.width, height: rect.height, alignment: .topLeading)
             .foregroundStyle(paint.ink)
             .contentShape(RoundedRectangle(cornerRadius: radius, style: .circular))
-            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .circular))
+            .focusShape(RoundedRectangle(cornerRadius: radius, style: .circular))
             .modifier(WatchedFocus())
         }
         .buttonStyle(.plain)

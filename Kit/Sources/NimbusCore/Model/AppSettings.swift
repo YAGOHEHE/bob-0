@@ -48,6 +48,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
     public var quietFrom: Int = 22 * 60 + 30
     public var quietTo: Int = 7 * 60 + 30
     public var mutedUntil: Date?
+    /// Avisos programados del iPad. De fábrica apagados: el permiso se pide al activarlos.
+    public var padNotices: Bool = false
     public var launchAtLogin: Bool = false
     public var courses: [Course] = []
     /// Los cursos del calendario que no se vuelven a proponer, apuntados o descartados, el último al final.
@@ -64,6 +66,8 @@ public struct AppSettings: Codable, Sendable, Hashable {
     /// Las últimas pulsaciones de los widgets ya sumadas a `courses`. Se guardan a la vez: si la app muere antes de
     /// publicar, no se cuentan otra vez.
     public var appliedPresses: [UUID] = []
+    /// El iPad al que se han llevado las cosas.
+    public var pad = PadLink()
     public static let appliedPressesLimit = 50
     /// Las pulsaciones ya sumadas que «Deshacer» no puede restar, porque después se saltó a otro punto del curso.
     public struct LockedPresses: Codable, Sendable, Hashable {
@@ -101,12 +105,14 @@ public struct AppSettings: Codable, Sendable, Hashable {
         quietFrom = (try? c.decodeIfPresent(Int.self, forKey: .quietFrom)) ?? d.quietFrom
         quietTo = (try? c.decodeIfPresent(Int.self, forKey: .quietTo)) ?? d.quietTo
         mutedUntil = try? c.decodeIfPresent(Date.self, forKey: .mutedUntil)
+        padNotices = (try? c.decodeIfPresent(Bool.self, forKey: .padNotices)) ?? d.padNotices
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? d.launchAtLogin
         courses = (try? c.decodeIfPresent([Loose<Course>].self, forKey: .courses))?.compactMap(\.value) ?? d.courses
         settledCourses = Array(((try? c.decodeIfPresent([Loose<String>].self, forKey: .settledCourses))?.compactMap(\.value) ?? []).suffix(Self.maximumSettled))
         mascot = (try? c.decodeIfPresent(Bool.self, forKey: .mascot)) ?? d.mascot
         mascotFront = (try? c.decodeIfPresent(MascotFront.self, forKey: .mascotFront)) ?? d.mascotFront
         recentPlaces = (try? c.decodeIfPresent([Loose<SavedPlace>].self, forKey: .recentPlaces))?.compactMap(\.value) ?? d.recentPlaces
+        pad = (try? c.decodeIfPresent(PadLink.self, forKey: .pad)) ?? d.pad
         appliedPresses = (try? c.decodeIfPresent([Loose<UUID>].self, forKey: .appliedPresses))?.compactMap(\.value) ?? d.appliedPresses
         lockedPresses = Array(((try? c.decodeIfPresent([Loose<LockedPresses>].self, forKey: .lockedPresses))?.compactMap(\.value) ?? []).suffix(Self.lockedCoursesLimit))
     }

@@ -81,6 +81,7 @@ Es el paso más largo. La guía está dentro de la app.
 QUÉ NO LLEVA ESTA DESCARGA
 No lleva los widgets. macOS solo los permite en una app firmada con un equipo de Apple.
 Si compilas el código con tu certificado gratuito «Apple Development», los tienes.
+Tampoco lleva la app de iPad: se compila desde el código (docs/IPAD.md).
 
 AL CAMBIAR DE VERSIÓN
 macOS puede pedirte la contraseña del llavero para que la versión nueva

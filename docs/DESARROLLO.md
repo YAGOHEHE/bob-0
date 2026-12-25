@@ -35,6 +35,16 @@ Compila para chip Apple e Intel, firma en local, quita los widgets y deja el `.d
 
 Al sacar una versión, cambia el número en `project.yml` (`MARKETING_VERSION`) y en el README, y rehaz su etiqueta con `python3 scripts/etiquetas.py 0.2.0` (necesita fontTools: `pip3 install fonttools`).
 
+## El iPad
+
+Los esquemas son `BobPad` y `BobPadWidgets`. Cómo cambiar el identificador, instalar y renovar está en [IPAD.md](IPAD.md). De los scripts:
+
+- `scripts/prepara-ipad.sh` guarda el equipo, el identificador del iPad y una copia fija del proyecto (lo confirmado en git) en `~/Library/Application Support/Bob-0 iPad`, crea «Renovar Bob-0» en `~/Applications` y escribe la tarea de launchd, que solo se carga con `--activa`.
+- `scripts/renovar-ipad.sh` compila siempre esa copia, nunca el repositorio en el que estés trabajando, y lee de su `project.yml` el identificador. `--instala` la cambia por la versión confirmada del repositorio: un cambio sin confirmar, como el del identificador, no entra. Las órdenes largas (XcodeGen, Xcode y `devicectl`) tienen un tiempo máximo.
+- Si el iPad no acepta la instalación, a la hora siguiente se prueba otra vez con lo ya compilado. Si falla Xcode, se espera 6 horas (2 en el último día). El botón no espera.
+- `scripts/renovar-ipad-pruebas.sh` comprueba las decisiones con órdenes simuladas.
+- `scripts/sondea-ipad.sh` pasa el compilador por los archivos de la app y de los widgets para iPad, sin enlazar.
+
 ## Probar
 
 ```sh
@@ -47,6 +57,12 @@ build/dd/Build/Products/Debug/Bob-0.app/Contents/MacOS/Bob-0 --render /tmp/bob-p
 ```
 
 La compilación sin firmar no tiene sandbox ni widgets.
+
+Para compilar la app de iPad sin instalarla, con la plataforma iOS puesta en Xcode (Settings > Components):
+
+```sh
+xcodebuild -project Nimbus.xcodeproj -scheme BobPad -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd-ipad build
+```
 
 ## Opciones
 
@@ -66,4 +82,5 @@ Para conectar tu cuenta necesitas las credenciales de un proyecto de Google tuyo
 ## Más
 
 - [PLAN.md](PLAN.md): normas del código y cómo se reparte.
+- Los comentarios del código citan a veces bocetos y notas de diseño (`MEDIDAS.md`, archivos `.html` o `.png`) que no están en el repositorio.
 - [IA.md](IA.md), [TIEMPO.md](TIEMPO.md), [ATOLL.md](ATOLL.md): detalles de cada parte.

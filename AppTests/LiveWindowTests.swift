@@ -336,9 +336,12 @@ import Testing
 
     /// Pulsar en el centro y en el borde hace lo mismo que la acción del propio botón.
     @Test(arguments: [CGSize(width: 400, height: 520), CGSize(width: 900, height: 640), CGSize(width: 1600, height: 1000)]) func cadaBotonResponde(_ size: CGSize) async {
-        // Tarda minutos: entero, solo si se pide (TEST_RUNNER_LIVE_SIZE=400, 900 o 1600).
-        guard ProcessInfo.processInfo.environment["LIVE_SIZE"].map({ $0 == "\(Int(size.width))" }) ?? false else { return }
-        for state in Self.states.indices {
+        // Tarda minutos: entero, solo si se pide (TEST_RUNNER_LIVE_SIZE=400, 900 o 1600). Con el Mac cargado no cabe en su límite:
+        // TEST_RUNNER_LIVE_PART=1/3, 2/3 y 3/3 lo reparten.
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["LIVE_SIZE"].map({ $0 == "\(Int(size.width))" }) ?? false else { return }
+        let part = (environment["LIVE_PART"] ?? "1/1").split(separator: "/").compactMap { Int($0) }
+        for state in Self.states.indices where state % part[1] == part[0] - 1 {
             let name = "\(Self.states[state].name)-\(Int(size.width))"
             let scout = LiveWindow(size: size)
             await Self.states[state].prepare(scout)
@@ -349,9 +352,11 @@ import Testing
             scout.close()
             #expect(!buttons.isEmpty, "\(name)")
             print("BOTONES \(name): \(buttons.map { "\($0.name) \(Int($0.frame.minX)),\(Int($0.frame.minY)) \(Int($0.frame.width))x\(Int($0.frame.height))" })")
-            for start in stride(from: 0, to: buttons.count, by: 9) {
+            // Nueve ventanas de las grandes a la vez van tan lentas que un envío pasa solo de sus 5 s mientras se mira.
+            let atOnce = size.width > 1000 ? 3 : 9
+            for start in stride(from: 0, to: buttons.count, by: atOnce) {
                 await withTaskGroup(of: Void.self) { group in
-                    for button in buttons[start..<min(start + 9, buttons.count)] {
+                    for button in buttons[start..<min(start + atOnce, buttons.count)] {
                         group.addTask { @MainActor in await self.check(button, state, size, name, before) }
                     }
                 }
@@ -367,7 +372,8 @@ import Testing
             if one?.object.accessibilityPerformPress?() != true { print("SIN PULSAR \(name) \(button.name)") }
         }
         // Las piedras del asistente dicen a VoiceOver que ocupan toda la capa: su centro no es el suyo. Se pulsan en `AssistantViewTests`.
-        guard f.width < size.width - 10 || f.height < 120 else { return }
+        // Contra lo que mide de verdad: en una pantalla pequeña, la de 1600 no llega.
+        guard f.width < before.shot.size.width - 10 || f.height < 120 else { return }
         // La caja de un curso de la lista cuenta también su sombra.
         let left = button.name.hasPrefix("Ver ") && f.height > 100 ? f.minX + 42 : f.minX
         let works = pressed.effect != before.effect || LiveWindow.difference(pressed.shot, before.shot) > 0.0004

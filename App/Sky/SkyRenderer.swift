@@ -1,5 +1,4 @@
 // La parte de Metal: tuberías, fotos en la gráfica y el dibujo de un fotograma.
-import AppKit
 import ImageIO
 import Metal
 import SwiftUI

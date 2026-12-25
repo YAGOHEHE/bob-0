@@ -15,9 +15,9 @@ struct LessonPresses {
     }
 
     /// Deja la pulsación para la app. Con el curso borrado, o terminado y sin deshacer, no hace nada.
-    /// Devuelve si ha apuntado algo.
+    /// Devuelve si ha apuntado algo. `send`: por dónde más le llega a la app, antes de dejar nada en la carpeta.
     @discardableResult
-    func press(course id: UUID, undo: Bool) throws -> Bool {
+    func press(course id: UUID, undo: Bool, send: (WidgetAction) throws -> Void = { _ in }) throws -> Bool {
         guard let course = WidgetDeckReader.load(from: folder)?.courses.first(where: { $0.id == id }) else { return false }
         let action: WidgetAction
         if undo {
@@ -27,6 +27,7 @@ struct LessonPresses {
             guard course.done < course.total else { return false }
             action = WidgetAction(kind: .lessonDone(id), at: now)
         }
+        try send(action)
         try WidgetInbox(group: folder).drop(action)
         if undo {
             defaults.removeObject(forKey: Self.key(id))

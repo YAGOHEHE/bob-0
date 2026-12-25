@@ -1,7 +1,10 @@
+#if os(macOS)
 import AppKit
+#endif
 import CryptoKit
 import NimbusCore
 import NimbusWeather
+import SwiftUI
 
 /// El cielo de cada hora, revelado a archivo en la carpeta que comparten la app y los widgets.
 struct WidgetSky: Sendable {
@@ -13,8 +16,16 @@ struct WidgetSky: Sendable {
     func look(_ today: WeatherToday, taking: Bool = true) -> WeatherDeck.Look {
         let scene = Self.scene(today)
         let colors = SkyFallback.colors(scene).map { [$0.x, $0.y, $0.z] }
-        return WeatherDeck.Look(image: taking ? develop(scene) : nil, darkInk: scene.usesDarkInk, top: colors[0], bottom: colors[colors.count - 1])
+        #if os(macOS)
+        let image = taking ? develop(scene) : nil
+        #else
+        let image = Self.photo(scene)
+        #endif
+        return WeatherDeck.Look(image: image, darkInk: scene.usesDarkInk, top: colors[0], bottom: colors[colors.count - 1])
     }
+
+    /// En el iPad las fotos van dentro de la extensión, sin revelar: basta con decir cuál pesa más a esa hora.
+    static func photo(_ scene: SkyScene) -> String? { SkyMath.state(scene, size: size).layers.max { $0.weight < $1.weight }?.file }
 
     /// Todo redondeado (el sol, al cuarto de hora), para que dos horas que se ven igual compartan foto.
     static func scene(_ today: WeatherToday) -> SkyScene {
@@ -43,12 +54,13 @@ struct WidgetSky: Sendable {
         return "cielo-" + SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() + ".png"
     }
 
+    #if os(macOS)
     /// La misma escena no se revela dos veces. El archivo aparece entero, ya con 0600.
     private func develop(_ scene: SkyScene) -> String? {
         let name = Self.name(scene), file = folder.appendingPathComponent(name, isDirectory: false), fm = FileManager.default
         if fm.fileExists(atPath: file.path) { return name }
         let image = SkyRenderer.image(scene: scene, size: Self.size, scale: 2, seconds: SkyRenderer.stillSeconds)
-        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+        guard let data = Self.png(image) else { return nil }
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let temp = folder.appendingPathComponent(".\(UUID().uuidString).tmp", isDirectory: false)
         guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]), rename(temp.path, file.path) == 0 else {
@@ -57,6 +69,11 @@ struct WidgetSky: Sendable {
         }
         return name
     }
+
+    private static func png(_ image: CGImage) -> Data? {
+        NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+    #endif
 
     /// Fuera las que ya no salen en lo guardado.
     func prune(keeping deck: WidgetDeck) {

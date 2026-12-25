@@ -8,6 +8,9 @@ public actor GoogleAuth: TokenProviding {
     public typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     /// Devuelve falso si no se ha podido abrir.
     public typealias BrowserOpener = @Sendable (URL) async -> Bool
+    /// El navegador del iPad: abre la dirección y devuelve a la que Google vuelve, con el esquema que se le dice.
+    /// Si la persona lo cierra, lanza `GoogleError.cancelled`.
+    public typealias WebSession = @Sendable (_ url: URL, _ scheme: String) async throws -> URL
 
     public enum State: Sendable, Equatable { case notConnected, connected, needsReconnect }
 
@@ -18,11 +21,21 @@ public actor GoogleAuth: TokenProviding {
         case sendNotGranted, otherAccount
         /// Google llegó a dar un permiso que no se guarda y no ha confirmado su retirada.
         case notRevoked
+        /// En el iPad: la vuelta no es la de este intento, o la cuenta no es la de lo que ya hay guardado.
+        case badReturn, notYourAccount
         case refused(String), rejected(String)
+
+        private static var isPad: Bool {
+            #if os(iOS)
+            true
+            #else
+            false
+            #endif
+        }
 
         public var errorDescription: String? {
             switch self {
-            case .noClientFile: "Primero elige el archivo de credenciales de tu proyecto de Google."
+            case .noClientFile: Self.isPad ? "Primero pega tu identificador de Google." : "Primero elige el archivo de credenciales de tu proyecto de Google."
             case .cannotListen: "No he podido preparar la vuelta desde el navegador."
             case .cannotOpenBrowser: "No he podido abrir el navegador."
             case .timedOut: "Han pasado 5 minutos sin respuesta. Prueba otra vez."
@@ -33,7 +46,10 @@ public actor GoogleAuth: TokenProviding {
             case .otherAccount: "Has elegido otra cuenta o no he podido comprobarla. Elige la que tienes conectada."
             case .refused("admin_policy_enforced"): "La administración de tu cuenta no permite este acceso."
             case .refused(let code): "Google no ha dado el permiso (\(code))."
-            case .rejected("invalid_client"): "Google no reconoce las credenciales. Descarga de nuevo el archivo y elígelo."
+            case .badReturn: "La vuelta de Google no vale. Prueba otra vez."
+            case .notYourAccount: "Esa es otra cuenta. Elige la de siempre, o desconecta este iPad antes de cambiar."
+            case .rejected("invalid_client"): Self.isPad ? "Google no reconoce el identificador. Cópialo otra vez y pégalo."
+                : "Google no reconoce las credenciales. Descarga de nuevo el archivo y elígelo."
             case .rejected: "Google no ha aceptado la conexión. Prueba otra vez."
             }
         }
@@ -63,6 +79,12 @@ public actor GoogleAuth: TokenProviding {
     private let keychain: any KeychainStoring
     private let transport: Transport
     private let openBrowser: BrowserOpener
+    /// Con ella no se escucha en 127.0.0.1: la vuelta llega por el esquema propio.
+    private let webSession: WebSession?
+    /// Falso en el iPad: Google retira el permiso a todo el proyecto, y el Mac se quedaría fuera.
+    private let mayRevoke: Bool
+    /// De quién es lo guardado en este aparato. Al conectar, otra cuenta no vale.
+    private let expectedAccount: @Sendable () -> String?
     private let now: @Sendable () -> Date
     private let timeout: Duration
 
@@ -72,17 +94,35 @@ public actor GoogleAuth: TokenProviding {
     /// Cambia al conectar o desconectar: lo que estuviera en marcha ya no puede guardar nada.
     private var epoch = 0
     private var serial = 0
+    /// El Mac, con las cosas ya llevadas a un iPad: retirar en Google vale para los dos, así que lo que se descarta se deja estar.
+    public nonisolated let spared = SparedGrant()
 
     public init(keychain: any KeychainStoring = SystemKeychain(),
                 transport: @escaping Transport = GoogleAuth.urlSessionTransport,
                 timeout: Duration = .seconds(300),
                 now: @escaping @Sendable () -> Date = { Date() },
+                mayRevoke: Bool = true,
+                webSession: WebSession? = nil,
+                expectedAccount: @escaping @Sendable () -> String? = { nil },
                 openBrowser: @escaping BrowserOpener) {
         self.keychain = keychain
         self.transport = transport
         self.timeout = timeout
         self.now = now
         self.openBrowser = openBrowser
+        self.mayRevoke = mayRevoke
+        self.webSession = webSession
+        self.expectedAccount = expectedAccount
+    }
+
+    /// El permiso del iPad: vuelve por `ASWebAuthenticationSession` y nunca retira nada en Google.
+    public static func pad(keychain: any KeychainStoring = SystemKeychain(),
+                           transport: @escaping Transport = GoogleAuth.urlSessionTransport,
+                           now: @escaping @Sendable () -> Date = { Date() },
+                           expectedAccount: @escaping @Sendable () -> String? = { nil },
+                           webSession: @escaping WebSession) -> GoogleAuth {
+        GoogleAuth(keychain: keychain, transport: transport, now: now, mayRevoke: false, webSession: webSession,
+                   expectedAccount: expectedAccount, openBrowser: { _ in false })
     }
 
     private static let urlSession: URLSession = {
@@ -105,6 +145,11 @@ public actor GoogleAuth: TokenProviding {
     public nonisolated func importClientFile(_ url: URL) throws {
         let client = try ClientFile(contentsOf: url)
         try keychain.write(JSONEncoder().encode(client), account: Self.clientAccount)
+    }
+
+    /// El iPad: se pega el identificador del cliente de tipo iOS.
+    public nonisolated func importClientID(_ text: String) throws {
+        try keychain.write(JSONEncoder().encode(ClientFile.iOS(pasted: text)), account: Self.clientAccount)
     }
 
     public nonisolated var hasClientFile: Bool { (try? client()) != nil }
@@ -150,7 +195,7 @@ public actor GoogleAuth: TokenProviding {
     public func retireForeignSession() async -> Bool {
         guard let client = try? client(), let old = storedSession(), old.clientID != client.clientID else { return true }
         do { try keychain.delete(Self.sessionAccount) } catch { return false }
-        guard let token = old.refreshToken else { return true }
+        guard let token = old.refreshToken, !spared.applies else { return true }
         return await revoke(token)
     }
 
@@ -196,41 +241,20 @@ public actor GoogleAuth: TokenProviding {
         if upgrading, owner == nil { throw ConnectError.otherAccount }
         let wanted = upgrading ? GoogleScope.allCases : GoogleScope.reading
         let state = Self.randomString(), verifier = Self.randomString()
-        let server = upgrading
-            ? LoopbackServer(state: state, refusedText: "No se envía nada y todo sigue como estaba. Puedes cerrar esta pestaña y volver a la app.")
-            : LoopbackServer(state: state)
-        defer { server.cancel() }
-
-        let (code, redirect) = try await withTaskCancellationHandler {
-            let port: UInt16
-            do { port = try await server.start(timeout: timeout) }
-            catch {
-                if Task.isCancelled { throw GoogleError.cancelled }
-                throw ConnectError.cannotListen
-            }
-            try Self.checkCancelled()
-            let redirect = "http://127.0.0.1:\(port)"
-            var url = URLComponents(string: Self.authorizationEndpoint)!
-            url.queryItems = [
-                URLQueryItem(name: "client_id", value: client.clientID),
-                URLQueryItem(name: "redirect_uri", value: redirect),
-                URLQueryItem(name: "response_type", value: "code"),
-                URLQueryItem(name: "scope", value: wanted.map(\.rawValue).joined(separator: " ")),
-                URLQueryItem(name: "code_challenge", value: Self.challenge(for: verifier)),
-                URLQueryItem(name: "code_challenge_method", value: "S256"),
-                URLQueryItem(name: "state", value: state),
-            ]
-            if let owner { url.queryItems?.append(URLQueryItem(name: "login_hint", value: owner)) }
-            guard await openBrowser(url.url!) else { throw ConnectError.cannotOpenBrowser }
-            switch await server.wait() {
-            case .code(let code): return (code, redirect)
-            case .refused("access_denied"): throw ConnectError.denied
-            case .refused(let error): throw ConnectError.refused(error)
-            case .timedOut: throw ConnectError.timedOut
-            case .cancelled: throw GoogleError.cancelled
-            case .failed: throw ConnectError.cannotListen
-            }
-        } onCancel: { server.cancel() }
+        var query = [
+            URLQueryItem(name: "client_id", value: client.clientID),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: wanted.map(\.rawValue).joined(separator: " ")),
+            URLQueryItem(name: "code_challenge", value: Self.challenge(for: verifier)),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "state", value: state),
+        ]
+        if let owner { query.append(URLQueryItem(name: "login_hint", value: owner)) }
+        let (code, redirect) = if let webSession {
+            try await webReturn(webSession, client: client, state: state, query: query)
+        } else {
+            try await loopbackReturn(upgrading: upgrading, state: state, query: query)
+        }
 
         try Self.checkCancelled()
         var form = ["grant_type": "authorization_code", "code": code, "code_verifier": verifier,
@@ -262,6 +286,9 @@ public actor GoogleAuth: TokenProviding {
                 // Las lecturas en marcha siguen valiendo: es la misma cuenta.
                 renewal = nil
             } else {
+                if let expected = expectedAccount(), let account, account.lowercased() != expected.lowercased() {
+                    throw ConnectError.notYourAccount
+                }
                 epoch += 1
                 renewal?.task.cancel(); renewal = nil
             }
@@ -272,10 +299,69 @@ public actor GoogleAuth: TokenProviding {
             throw error
         }
         // El permiso anterior solo se retira si es de otra cuenta: retirar uno de la misma anularía también el nuevo.
-        if let old = previous?.refreshToken, old != refresh, let before = previous?.account, let account, before != account {
+        // Con un iPad tampoco: allí sigue la cuenta de antes, y nadie ha dicho que se desconecte.
+        if let old = previous?.refreshToken, old != refresh, let before = previous?.account, let account, before != account, !spared.applies {
             _ = await revoke(old)
         }
         return scopes
+    }
+
+    private static func authorizationURL(_ query: [URLQueryItem], redirect: String) -> URL {
+        var url = URLComponents(string: authorizationEndpoint)!
+        var query = query
+        query.insert(URLQueryItem(name: "redirect_uri", value: redirect), at: 1)
+        url.queryItems = query
+        return url.url!
+    }
+
+    /// El Mac: el navegador de la persona y un servidor que solo escucha en este equipo.
+    private func loopbackReturn(upgrading: Bool, state: String, query: [URLQueryItem]) async throws -> (code: String, redirect: String) {
+        let server = upgrading
+            ? LoopbackServer(state: state, refusedText: "No se envía nada y todo sigue como estaba. Puedes cerrar esta pestaña y volver a la app.")
+            : LoopbackServer(state: state)
+        defer { server.cancel() }
+
+        return try await withTaskCancellationHandler {
+            let port: UInt16
+            do { port = try await server.start(timeout: timeout) }
+            catch {
+                if Task.isCancelled { throw GoogleError.cancelled }
+                throw ConnectError.cannotListen
+            }
+            try Self.checkCancelled()
+            let redirect = "http://127.0.0.1:\(port)"
+            guard await openBrowser(Self.authorizationURL(query, redirect: redirect)) else { throw ConnectError.cannotOpenBrowser }
+            switch await server.wait() {
+            case .code(let code): return (code, redirect)
+            case .refused("access_denied"): throw ConnectError.denied
+            case .refused(let error): throw ConnectError.refused(error)
+            case .timedOut: throw ConnectError.timedOut
+            case .cancelled: throw GoogleError.cancelled
+            case .failed: throw ConnectError.cannotListen
+            }
+        } onCancel: { server.cancel() }
+    }
+
+    /// El iPad: la sesión web del sistema, que entrega la vuelta solo a la app que la pidió.
+    private func webReturn(_ session: WebSession, client: ClientFile, state: String,
+                           query: [URLQueryItem]) async throws -> (code: String, redirect: String) {
+        guard let scheme = client.callbackScheme else { throw ConnectError.rejected("invalid_client") }
+        let redirect = "\(scheme):/oauth2redirect"
+        let back: URL
+        do { back = try await session(Self.authorizationURL(query, redirect: redirect), scheme) }
+        catch {
+            if Task.isCancelled || error is CancellationError || error as? GoogleError == .cancelled { throw GoogleError.cancelled }
+            throw ConnectError.cannotOpenBrowser
+        }
+        try Self.checkCancelled()
+        guard let parts = URLComponents(url: back, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == scheme.lowercased(), parts.path == "/oauth2redirect" else { throw ConnectError.badReturn }
+        switch OAuthReturn.read(parts.queryItems ?? [], state: state) {
+        case .code(let code): return (code, redirect)
+        case .refused("access_denied"): throw ConnectError.denied
+        case .refused(let error): throw ConnectError.refused(error)
+        case .invalid: throw ConnectError.badReturn
+        }
     }
 
     /// Retira un permiso recién dado que no se va a guardar. Si hay otro vivo que puede ser de la misma cuenta, no se toca:
@@ -284,15 +370,25 @@ public actor GoogleAuth: TokenProviding {
         if let current = storedSession(), current.refreshToken != nil {
             guard let a = current.account, let account, a != account else { return true }
         }
+        if spared.applies { return true }
         return await revoke(token)
     }
 
-    /// Tarea aparte: que se cancele quien llama no debe dejar el permiso vivo.
     private func revoke(_ token: String) async -> Bool {
-        await Task {
-            guard let (body, response) = try? await self.send(Self.revokeEndpoint, form: ["token": token]) else { return false }
-            // `invalid_token`: ya no valía, así que no queda nada que retirar.
-            return response.statusCode == 200 || Self.oauthError(body) == "invalid_token"
+        // Si ya no valía, no queda nada que retirar.
+        await revocation(of: token) != .unconfirmed
+    }
+
+    private enum Revocation { case done, alreadyInvalid, unconfirmed }
+
+    /// Tarea aparte: que se cancele quien llama no debe dejar el permiso vivo.
+    /// Con `mayRevoke` falso no sale nada hacia Google, lo pida quien lo pida.
+    private func revocation(of token: String) async -> Revocation {
+        guard mayRevoke else { return .done }
+        return await Task {
+            guard let (body, response) = try? await self.send(Self.revokeEndpoint, form: ["token": token]) else { return .unconfirmed }
+            if response.statusCode == 200 { return .done }
+            return Self.oauthError(body) == "invalid_token" ? .alreadyInvalid : .unconfirmed
         }.value
     }
 
@@ -380,12 +476,32 @@ public actor GoogleAuth: TokenProviding {
         catch { unreadable = true }
         // Primero se borra: aunque se cierre la app a mitad, aquí no queda nada.
         try keychain.delete(Self.sessionAccount)
-        // Sin poder leerlo no se sabe qué había, así que no se da por retirado.
-        var confirmed = !unreadable
+        // Sin poder leerlo no se sabe qué había, así que no se da por retirado. Quien no retira nada no tiene nada que confirmar.
+        var confirmed = !unreadable || !mayRevoke
         if let token { confirmed = await revoke(token) }
         // Un canje en marcha retira lo que reciba: se espera para saber si lo ha conseguido.
         if case .failure(let error) = await connecting?.result, error as? ConnectError == .notRevoked { confirmed = false }
         return confirmed
+    }
+
+    /// «He perdido el iPad»: retira el permiso en Google, que es el de los dos, sin olvidar la cuenta: aquí queda pidiendo
+    /// volver a conectar. Si Google no lo confirma no se toca nada, para poder repetirlo. Sin un permiso que valga aquí
+    /// no se puede dejar fuera al iPad, que tiene el suyo: lanza `needsReconnect` en vez de darlo por hecho.
+    public func revokeKeepingAccount() async throws -> Bool {
+        // El iPad no puede dejar fuera al otro: ni sale nada hacia Google ni se olvida su permiso.
+        guard mayRevoke else { return false }
+        guard var session = try keychain.read(Self.sessionAccount).flatMap({ try? JSONDecoder().decode(Session.self, from: $0) }),
+              let token = session.refreshToken else { throw GoogleError.needsReconnect }
+        let answer = await revocation(of: token)
+        guard answer != .unconfirmed else { return false }
+        pending?.task.cancel()
+        epoch += 1
+        renewal?.task.cancel(); renewal = nil
+        access = nil
+        session.refreshToken = nil
+        try store(session)
+        if answer == .alreadyInvalid { throw GoogleError.needsReconnect }
+        return true
     }
 
     /// Para «borrar datos»: olvida también el archivo de credenciales. Llama antes a `disconnect()`.
@@ -448,4 +564,12 @@ public actor GoogleAuth: TokenProviding {
     private static func base64URL(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
+}
+
+/// Cuándo un permiso que sobra se deja sin retirar. Lo pone quien monta la app.
+public final class SparedGrant: @unchecked Sendable {
+    private let lock = NSLock()
+    private var check: @Sendable () -> Bool = { false }
+    public var applies: Bool { lock.withLock { check }() }
+    public func when(_ check: @escaping @Sendable () -> Bool) { lock.withLock { self.check = check } }
 }

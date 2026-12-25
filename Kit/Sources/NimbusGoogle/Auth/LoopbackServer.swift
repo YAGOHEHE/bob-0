@@ -139,22 +139,18 @@ final class LoopbackServer: @unchecked Sendable {
         guard parts.count == 3, parts[0] == "GET", let url = URLComponents(string: String(parts[1])), url.path == "/" else {
             return respond(conn, status: "404 Not Found", title: "Aquí no hay nada", text: "Puedes cerrar esta pestaña.")
         }
-        var query: [String: String] = [:]
-        for item in url.queryItems ?? [] { query[item.name] = item.value }
-        // Sin el `state` de este intento, la petición no cuenta y se sigue esperando.
-        guard query["state"] == state else {
-            return respond(conn, status: "400 Bad Request", title: "Esta vuelta no vale", text: "Vuelve a \(AppName.text) y prueba a conectar otra vez.")
-        }
         let result: Outcome, title: String, text: String
-        if let error = query["error"] {
-            result = .refused(String(error.filter { $0.isASCII && ($0.isLetter || $0 == "_") }.prefix(60)))
+        switch OAuthReturn.read(url.queryItems ?? [], state: state) {
+        case .refused(let error):
+            result = .refused(error)
             title = "No se ha dado el permiso"
             text = refusedText
-        } else if let code = query["code"], !code.isEmpty {
+        case .code(let code):
             result = .code(code)
             title = "Permiso recibido"
             text = "Ya puedes cerrar esta pestaña y volver a \(AppName.text)."
-        } else {
+        // Sin el `state` de este intento, la petición no cuenta y se sigue esperando.
+        case .invalid:
             return respond(conn, status: "400 Bad Request", title: "Esta vuelta no vale", text: "Vuelve a \(AppName.text) y prueba a conectar otra vez.")
         }
         respond(conn, status: "200 OK", title: title, text: text)

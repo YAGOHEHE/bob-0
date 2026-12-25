@@ -2,7 +2,7 @@ import Foundation
 
 /// Lo que se mueve del personaje: posturas, muelles y tiempos. Es un valor, sin relojes propios: el instante se le da desde fuera.
 struct PersonaMotion {
-    enum Kind { case peek, fill, pill, away }
+    enum Kind { case peek, fill, pill, tall, away }
     enum Ease {
         case smooth, grow
         func callAsFunction(_ t: Double) -> Double {
@@ -23,7 +23,7 @@ struct PersonaMotion {
     static let wakeDuration = 1.88
 
     private struct Tween { var from, to, start, duration: Double; var ease: Ease }
-    private struct Transit { var from, to: PersonaGeometry; var start: Double }
+    private struct Transit { var from, to: PersonaGeometry; var start: Double; var duration = PersonaMotion.poseDuration }
 
     private(set) var stage = CGSize.zero
     private(set) var pose = Persona.Pose.away
@@ -75,6 +75,7 @@ struct PersonaMotion {
         case .peek: .peek
         case .fill: .fill
         case .pill: .pill
+        case .tall: .tall
         case .away: .away
         }
     }
@@ -111,7 +112,7 @@ struct PersonaMotion {
         let wasMoving = isMoving
         time = now
         if let t = transit {
-            let k = min(1, max(0, (now - t.start) / Self.poseDuration))
+            let k = min(1, max(0, (now - t.start) / t.duration))
             geometry = k >= 1 ? t.to : t.from.mixed(with: t.to, Ease.grow(k))
             if k >= 1 { transit = nil }
         }
@@ -183,6 +184,7 @@ struct PersonaMotion {
         case .peek(let box): return .peek(box)
         case .pill(let box): return .pill(box)
         case .fill(let eyes, let thread): return hasStage ? .fill(eyes: eyes, thread: thread, stage: stage) : nil
+        case .tall(let tall): return hasStage ? .tall(tall, stage: stage) : nil
         case .away: return hasStage ? .away(stage: stage, near: geometry?.cx) : nil
         }
     }
@@ -191,6 +193,7 @@ struct PersonaMotion {
         if placed, new == pose, geometry != nil { return }
         let same = placed && Self.kind(of: new) == kind && geometry != nil
         let first = geometry == nil
+        let barelyMoves = Self.barelyMoves(from: pose, to: new)
         pose = new
         placed = true
         set(.light, to: Self.kind(of: new) == .pill ? 0.22 : 1, over: first || !animated ? 0 : 0.4)
@@ -200,10 +203,26 @@ struct PersonaMotion {
             if transit != nil { transit?.to = target } else { geometry = target }
         } else if let current = geometry, animated, !reducedMotion {
             transit = Transit(from: current, to: target, start: time)
+            if case .tall(let tall) = new { transit?.duration = tall.seconds }
         } else {
-            if geometry != nil, animated { fadeStart = time }
+            if geometry != nil, animated, !barelyMoves { fadeStart = time }
             geometry = target
             transit = nil
+        }
+    }
+
+    /// Casi en el mismo sitio: en Tiempo los ojos siguen al sol, en Cursos sube una lección. Con movimiento reducido se
+    /// coloca sin fundir; apagarlo entero por unos puntos sería un parpadeo.
+    private static func barelyMoves(from old: Persona.Pose, to new: Persona.Pose) -> Bool {
+        switch (old, new) {
+        case (.tall(let a), .tall(let b)):
+            return [a.cx - b.cx, a.top - b.top, a.left - b.left, a.right - b.right, a.curve - b.curve, a.eyes.x - b.eyes.x, a.eyes.y - b.eyes.y]
+                .allSatisfy { abs($0) < b.eye / 2 }
+        #if os(iOS)
+        case (.peek(let a), .peek(let b)):
+            return [a.midX - b.midX, a.midY - b.midY, a.width - b.width].allSatisfy { abs($0) < b.width / 2 }
+        #endif
+        default: return false
         }
     }
 

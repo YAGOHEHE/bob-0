@@ -1,6 +1,9 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 
+#if os(macOS)
 /// La respiración la mueve Core Animation en el servidor de dibujo: la app no redibuja ni gasta por ella.
 struct PersonaBreathing<Content: View>: NSViewRepresentable {
     var rise: CGFloat
@@ -51,13 +54,7 @@ final class PersonaBreathingView: NSView {
         guard let layer = host.layer else { return }
         layer.removeAnimation(forKey: "breathing")
         guard rise > 0, window != nil else { return }
-        let animation = CAKeyframeAnimation(keyPath: "transform.translation.y")
-        animation.values = [0, rise, 0]
-        animation.timingFunctions = [CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut)]
-        animation.duration = period
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
-        layer.add(animation, forKey: "breathing")
+        layer.add(SlowAnimation.breath(rise: rise, period: period), forKey: "breathing")
     }
 
     override func viewDidMoveToWindow() {
@@ -65,3 +62,17 @@ final class PersonaBreathingView: NSView {
         animate()
     }
 }
+#else
+
+struct PersonaBreathing<Content: View>: View {
+    var rise: CGFloat
+    var period: Double
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        LayerMotion(path: "transform.translation.y", isOn: rise > 0, measures: [rise, period], animation: { SlowAnimation.breath(rise: rise, period: period) },
+                    content: content)
+            .allowsHitTesting(false)
+    }
+}
+#endif

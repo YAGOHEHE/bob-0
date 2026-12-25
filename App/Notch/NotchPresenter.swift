@@ -2,12 +2,6 @@ import AppKit
 import NimbusCore
 import SwiftUI
 
-enum NoticeOutcome: Equatable {
-    case activated, expired, dismissed
-    /// No se ha llegado a enseñar (pantalla bloqueada, ya pasado u otro aviso en pantalla): no hay que darlo por visto.
-    case notShown
-}
-
 /// Todo lo que el aviso toca fuera de sí mismo, para poder probarlo sin ventanas en la pantalla.
 @MainActor struct NotchEnvironment {
     var geometry: () -> NotchGeometry? = { NotchGeometry.current() }

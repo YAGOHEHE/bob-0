@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <!-- El orden importa: lo que se guarda sin decir grupo cae en el primero, que solo ve la app. -->
+  <key>keychain-access-groups</key>
+  <array>
+    <string>$(AppIdentifierPrefix)io.github.yagohehe.bob0</string>
+    <string>$(AppIdentifierPrefix)io.github.yagohehe.bob0.compartido</string>
+  </array>
+</dict></plist>

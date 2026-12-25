@@ -282,6 +282,23 @@ struct PersonaGestureTests {
         m.smile(for: 1)
         #expect(m.value(.smile) == 1 && m.blinkStart == nil)
     }
+
+    /// En Tiempo los ojos siguen al sol: con movimiento reducido, el cuerpo no se apaga por eso.
+    @Test func reducedMotionDoesNotFadeATallBodyThatBarelyMoves() {
+        var m = motion()
+        m.reducedMotion = true
+        var pose = TallPose(cx: 417, top: 212, left: 322, right: 322, curve: 368, eyes: CGPoint(x: 254, y: 316), eye: 146)
+        m.move(to: .tall(pose), animated: true)
+        m.advance(to: 0.4)
+        pose.eyes.x = 262
+        m.move(to: .tall(pose), animated: true)
+        #expect(m.fade == 1 && !m.isInTransit)
+        #expect(m.settled().geometry == m.geometry)
+        // Si de verdad cambia de sitio, sí se funde.
+        pose.top = 640
+        m.move(to: .tall(pose), animated: true)
+        #expect(m.fade == 0)
+    }
 }
 
 @MainActor struct PersonaTests {
